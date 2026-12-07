@@ -23,12 +23,12 @@ flowchart LR
     karpenter -->|"launches"| node["Node"]
 ```
 
-Both read the same numbers: the containers' `requests`. Karpenter picks a node size from the `requests` of the pods waiting for it, and an HPA on CPU measures usage as a share of the CPU `requests`. Wrong `requests` mislead both, so an app is right-sized before it autoscales (see [Right-Size a Workload](/docs/compute/right-size-a-workload/)).
+Both read the same numbers: the containers' `requests`. Karpenter picks a node size from the `requests` of the pods waiting for it, and an HPA on CPU measures usage as a share of the CPU `requests`. Wrong `requests` mislead both, so an app is right-sized before it autoscales (see [Right-Size Under Load](/docs/applications/load-testing/load-test-an-application/#right-size-under-load)).
 
 Right-sizing moves the target too. New `requests` change how much load one pod handles, and an HPA on CPU measures against them, so a capacity measured before right-sizing no longer holds: load test again after. The VPA behind [Goldilocks](https://goldilocks.docs.fairwinds.com/) only recommends, and never changes a pod, so it never fights the HPA.
 
 ## When to Autoscale
-A new app starts with a fixed number of replicas, set per environment (see [Configure an App per Environment](/docs/applications/configure-an-app-per-environment/)). It gets an autoscaler once a load test shows its traffic needs more pods than that at peak, or wastes them off peak (see [Load Test an Application](/docs/applications/load-testing/load-test-an-application/)).
+A new app starts with a fixed number of replicas, set in its `Deployment`, or per environment for a Helm chart (see [Configure an App per Environment](/docs/applications/configure-an-app-per-environment/)). It gets an autoscaler once a load test shows its traffic needs more pods than that at peak (see [Load Test an Application](/docs/applications/load-testing/load-test-an-application/)).
 
 An autoscaler isn't free. It adds a metric to keep healthy, a target to measure and maintain, and new ways for the app to fail, covered in [When Something Fails](#when-something-fails). A fixed count has none of these, and costs only the idle pods.
 
@@ -72,7 +72,7 @@ Scale to zero is out of scope. At zero replicas the app's series vanish, so a Pr
 ## From a Scale Out to a New Node
 New pods arrive late. Between a rise in traffic and a new pod serving it, a chain of steps runs, and each takes its own time:
 1. **The metric catches up.** Prometheus scrapes the app on an interval, and the trigger's query averages over a window, like the `[2m]` of a `rate()`. A short window reacts faster but is noisier.
-2. **The HPA reads it.** The HPA controller checks every HPA on a sync period set by the control plane, and asks KEDA for the metric each time. KEDA's own `pollingInterval` doesn't add to it: with `minReplicaCount` above `0` and `useCachedMetrics` off, its default, KEDA answers the HPA's requests instead of polling on its own.
+2. **The HPA reads it.** The HPA controller checks every HPA on a sync period set by the control plane, and asks KEDA for the metric each time. KEDA's own `pollingInterval` doesn't add to it: above `0` replicas, it only sets the `ScaledObject`'s status, and with `useCachedMetrics` off, its default, each read of the HPA goes to the source.
 3. **The HPA adds pods.** Its scale-up policy caps how many pods it adds per period, so a large jump takes several steps.
 4. **Karpenter launches a node.** A pod that fits on an existing node skips this step. Otherwise Karpenter batches the `Pending` pods, launches an EC2 instance, and the node holds pods off with the Cilium startup taint until Cilium is ready on it (see [The Managed Node Group](/docs/compute/how-pods-are-scheduled/#the-managed-node-group)).
 5. **The pod starts.** The node pulls the image, the container starts, and the `readinessProbe` passes. Only then does the `Service` send it traffic.
@@ -82,16 +82,16 @@ The traffic keeps coming during all of it, onto the pods already there. That's w
 ## What Caps a Scale Out
 Four limits stop a scale out, each set in a different place:
 - **`maxReplicas`** (or `maxReplicaCount`), in the app's autoscaler. It's set from what the slowest downstream dependency can take: each new pod opens its own connections, and more pods don't make a database serve more.
-- **The NodePool's `limits_cpu`**, in the stack file of the environment (e.g. [`prod`'s](https://github.com/ConsciousML/eks-forge-live/blob/main/live/prod/eks/stack/terragrunt.stack.hcl)). It caps the CPUs of all the nodes Karpenter runs for that NodePool, so every app on the `elastic` NodePool shares it. Past it, Karpenter launches nothing, and new pods stay `Pending` even below `maxReplicas`.
+- **The NodePool's `limits_cpu`**, in the stack file of the environment (e.g. the [`prod` stack file](https://github.com/ConsciousML/eks-forge-live/blob/main/live/prod/eks/stack/terragrunt.stack.hcl)). It caps the CPUs of all the nodes Karpenter runs for that NodePool, so every app on the `elastic` NodePool shares it. Past it, Karpenter launches nothing, and new pods stay `Pending` even below `maxReplicas`.
 - **The account's EC2 vCPU quota**, shared by every environment on the account. Past it, Karpenter asks for an instance and EC2 refuses. See [Increase EC2 Capacity](/docs/compute/increase-ec2-capacity/) to raise both this quota and `limits_cpu`.
 - **The cost.** At most, an app costs `maxReplicas` times its pods' `requests`, in nodes. `maxReplicas` is the budget as much as a safety limit.
 
-The first is per app, the others are shared. An app that scales out within its `maxReplicas` can still leave another app's pods `Pending`, by filling the NodePool first.
+`maxReplicas` and the cost are per app, the NodePool limit and the quota are shared. An app that scales out within its `maxReplicas` can still leave another app's pods `Pending`, by filling the NodePool first.
 
 ## Scale Down and Disruption
 Scaling down is slower than scaling up on purpose. The HPA only removes pods once the metric has stayed low for its scale-down stabilization window, a few minutes by default, so a short dip doesn't remove pods needed a minute later. podinfo shortens it for its load test demo (see [What the Load Triggers](/docs/applications/load-testing/how-load-testing-works/#what-the-load-triggers)).
 
-Karpenter then removes the nodes left underused. The [`elastic` NodePool](/docs/compute/how-pods-are-scheduled/#elastic-nodepool) runs on spot instances and consolidates fast, many nodes at once. EC2 can also reclaim a spot node at short notice. Either way, every pod on the node is evicted.
+Karpenter then removes the nodes left underused. The [`elastic` NodePool](/docs/compute/how-pods-are-scheduled/#elastic-nodepool) runs on spot instances and consolidates fast, many nodes at once. EC2 can also reclaim a spot node at short notice. Either way, the node's pods have to move, within the limits below.
 
 An app's replicas can share a node, or sit on nodes drained together. Without a [`PodDisruptionBudget`](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/), nothing stops Karpenter from evicting all of them at once, and the app is down until they restart elsewhere. A budget protects the app unevenly:
 - **Consolidation** never picks a node whose pods' budget allows no eviction, however long it waits.
