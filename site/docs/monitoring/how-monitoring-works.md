@@ -2,7 +2,7 @@
 sidebar_position: 2
 title: How Monitoring Works
 diataxis-tag: explanation
-description: How the tools collecting metrics, logs, and network flows fit together. Covers Prometheus monitors and CRDs, per-replica storage, Grafana, Alloy, Loki on S3, Hubble, and what AWS covers for the control plane.
+description: How the tools collecting metrics, logs, and network flows fit together. Covers Prometheus monitors and CRDs, per-replica storage, Grafana, Alloy, why monitoring components can't read Secrets, Loki on S3, Hubble, what AWS covers for the control plane, and limitations.
 ---
 
 # How Monitoring Works
@@ -77,6 +77,15 @@ Alloy also collects the cluster's [events](https://kubernetes.io/docs/reference/
 
 It attaches only a few labels to each line, such as `namespace`, `pod`, `container`, and `app` (see [`charts/monitoring/alloy/values.yaml`](https://github.com/ConsciousML/eks-forge-app-of-apps/blob/main/charts/monitoring/alloy/values.yaml)). Loki gets slower with every label that has many values (see Loki's [label best practices](https://grafana.com/docs/loki/latest/get-started/labels/bp-labels/)).
 
+## Why Monitoring Components Can't Read Secrets
+Only the components that manage Secrets can read them through the Kubernetes API, like ArgoCD and the External Secrets Operator. Grafana, Loki, Alloy, and kube-state-metrics can't.
+
+Their upstream charts grant that access by default, to every Secret in the cluster: the ArgoCD admin password, the Tailscale OAuth client, the Slack token, the PagerDuty routing key. Grafana and Loki can reach the internet, so a compromise of either could send them out. Alloy runs on every node, so escaping any pod to its node would give Alloy's token, and every Secret with it.
+
+A component that needs a credential gets it the way any app does, as a volume mount or an env var (see [Pass a Secret to an App](/docs/applications/pass-a-secret-to-an-app/)). It then holds its own credential only, not every one in the cluster.
+
+The trade-off is that the features built on reading Secrets or ConfigMaps through the API are off or limited (see [Limitations](#limitations)).
+
 ## Why Logs Go to S3
 Loki keeps the logs in [S3](https://aws.amazon.com/s3/). Logs grow much faster than metrics. S3 needs no capacity planning, and costs less per gigabyte than a volume. Each replica only keeps a volume for the lines it hasn't written to S3 yet (see Loki's [write-ahead log](https://grafana.com/docs/loki/latest/operations/storage/wal/)).
 
@@ -107,3 +116,12 @@ The API server is the exception. Prometheus reaches it like any client of the cl
 AWS exposes the control plane itself, as graphs in the EKS console. It also serves the raw metrics of the scheduler and the controller manager, in the Prometheus format, through the `metrics.eks.amazonaws.com` API (see [Explore Your Control Plane](/docs/monitoring/get-started/control-plane/)). etcd has no such endpoint. EKS Forge doesn't scrape these metrics into Prometheus, so the scheduler and the controller manager have no Grafana dashboard and no alert of their own.
 
 The control plane's [logs](https://docs.aws.amazon.com/eks/latest/userguide/control-plane-logs.html) don't go to Loki either. EKS sends them to [CloudWatch](https://aws.amazon.com/cloudwatch/), which bills what it ingests and stores. Each log type is enabled on its own. `staging` and `prod` enable the API server's only, and `dev` enables none to save costs (see `enabled_log_types` in the [`dev`](https://github.com/ConsciousML/eks-forge-catalog/blob/main/pipelines/dev/eks/stack/terragrunt.stack.hcl) and [`prod`](https://github.com/ConsciousML/eks-forge-live/blob/main/live/prod/eks/stack/terragrunt.stack.hcl) stack files).
+
+## Limitations
+These come from [Why Monitoring Components Can't Read Secrets](#why-monitoring-components-cant-read-secrets):
+- A rotated Grafana credential takes effect only once Grafana restarts, since it reads its env vars when its pod starts.
+- A Grafana credential has to be synced into `monitoring`, the namespace Grafana's env vars read from.
+- Grafana's sidecars load datasources and dashboards from ConfigMaps only, never from Secrets (see `resource` under `grafana.sidecar` in [`values.yaml`](https://github.com/ConsciousML/eks-forge-app-of-apps/blob/main/charts/monitoring/kube-prometheus-stack/values.yaml)). Its `alerts`, `plugins`, and `notifiers` sidecars are off, and turning one on needs `resource: configmap` as well: by default, each also watches Secrets, which Grafana's role refuses.
+- Loki's rules sidecar is off, since it would read Secrets as well as ConfigMaps. Loki's alerting and recording rules are set in its values instead, or loaded from `PrometheusRule` resources by Alloy's [`loki.rules.kubernetes`](https://grafana.com/docs/alloy/latest/reference/components/loki/loki.rules.kubernetes/).
+- Alloy can't use the `remote.kubernetes.*` components, which read Secrets and ConfigMaps through the API. A credential Alloy needs, like one for an external endpoint, is mounted and read with `local.file`, or passed as an env var and read with `sys.env()`.
+- kube-state-metrics exports no `kube_secret_*` metrics, so no alert can count Secrets or catch one never rotated. The External Secrets Operator's own metrics show whether each sync works, though no alert is built on them yet.

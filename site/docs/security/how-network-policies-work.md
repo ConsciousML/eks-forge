@@ -150,4 +150,6 @@ These two Applications hold policies only, away from the workloads they protect.
 
 It also means a pod can start before its policy exists. Its startup calls go through, and a missing rule for them only shows once the pod restarts. So egress used only at startup is tested with a restart. Karpenter, for example, reads the cluster CIDR from the EKS API only when it starts.
 
+The ArgoCD application controller needs one more precaution, at the level of its pods. Even before `default-deny.yaml` exists, a pod selected by a policy with egress rules is denied the rest of its egress (see [Why Traffic Is Denied by Default](#why-traffic-is-denied-by-default)). If a policy allowing only part of the controller's egress synced before the others, through a sync wave or a failed sync, the controller would lose repo-server, Redis, or the Kubernetes API, and couldn't sync the policy that allows them. So the controller's whole egress, DNS and the API included, lives in its own policy, and `argocd-shared-egress` doesn't select it.
+
 For what each of these policies allows, see the [`network-policies-cluster-wide`](/docs/reference/manifests/network-policies/cluster-wide/), [`argocd-network-policies`](/docs/reference/manifests/network-policies/argocd/), and [`network-policies-kube-system`](/docs/reference/helm_charts/network-policies/kube-system/) references.
