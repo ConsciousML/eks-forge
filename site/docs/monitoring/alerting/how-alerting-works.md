@@ -60,20 +60,20 @@ flowchart TD
 The second route sends every alert with a `severity` of `info` or `none` to a receiver that posts nowhere. These alerts aren't meant for a person: `InfoInhibitor`, for example, only exists to mute other `info` alerts. The trade-off is that an `info` alert of your own never reaches Slack either, whatever its `component`.
 
 ## One Message per Group
-Alertmanager doesn't send alerts one by one. It [groups](https://prometheus.io/docs/alerting/latest/alertmanager/#grouping) the firing alerts of a route by the labels in `group_by`, and sends each group as one notification: one Slack message, and one PagerDuty incident for a page (see [Incidents Open and Close Themselves](/docs/monitoring/paging/how-paging-works/#incidents-open-and-close-themselves)). The root of the routing tree sets `group_by: [namespace, alertname]`, and every route inherits it.
+Alertmanager [groups](https://prometheus.io/docs/alerting/latest/alertmanager/#grouping) a route's firing alerts by the labels in `group_by`, and sends each group as one notification: one Slack message, and one PagerDuty incident for a page (see [Incidents Open and Close Themselves](/docs/monitoring/paging/how-paging-works/#incidents-open-and-close-themselves)). The routing tree's root sets `group_by: [namespace, alertname]` for every route.
 
-A message's title comes from the labels its alerts share, like `[FIRING:1] PodinfoDown (critical)`, with their `alertname` and `severity`. Two different alerts share no `alertname`, so a group that holds both gets a title without one.
+A message's title comes from the labels its alerts share, like `[FIRING:1] PodinfoDown (critical)`. Two different alerts share no `alertname`, so their group's title has none.
 
-The chart's default groups by `namespace` alone. That works for the cluster's own alerts, which carry the namespace they're about, but SLO alerts carry no `namespace`: every SLO alert of a route would land in the same group. Adding `alertname` gives each alert its own group.
+The chart's default, `namespace` alone, works for cluster alerts, which carry a namespace. SLO alerts carry none, so they would all share one group per route. Adding `alertname` gives each alert its own.
 
-For example, podinfo's availability and latency page alerts fire together while its pods are overloaded. Both carry `component: slo` and `severity: critical`, so they take the same route:
+For example, podinfo's availability and latency page alerts fire together while its pods are overloaded. Both take the `slo` `critical` route:
 
 | `group_by` | Messages in `#<environment>-slo-critical` |
 |---|---|
 | **`[namespace]`** | One, titled `[FIRING:2]  (critical)`, with no alert name |
 | **`[namespace, alertname]`** | Two, titled `[FIRING:1] PodinfoAvailabilityBudgetBurn (critical)` and `[FIRING:1] PodinfoLatencyBudgetBurn (critical)` |
 
-The same alert firing several times in one namespace still makes one group, like `KubePodCrashLooping` for three pods of the `loki` namespace. The trade-off is that two alerts about the same failure, like the two above, send two messages instead of one.
+Repeats of one alert in a namespace still share a group, like `KubePodCrashLooping` for three `loki` pods. The trade-off: two alerts about one failure, like the two above, send two messages.
 
 ## How an Alert Gets Its `component`
 Almost every published rule follows the `severity` convention, so alerts already carry it. `component` is EKS Forge's own label, and no upstream rule has it. It's added in the app of apps repository, in a place that depends on where the rule comes from.
