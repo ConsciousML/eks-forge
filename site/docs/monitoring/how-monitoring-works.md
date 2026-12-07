@@ -14,7 +14,7 @@ For a hands-on tour of the tools, see [Monitor Your Cluster](/docs/monitoring/ge
 [Prometheus](https://prometheus.io/) collects and stores metrics. [Alloy](https://grafana.com/docs/alloy/latest/) collects logs, and [Loki](https://grafana.com/docs/loki/latest/) stores them. [Cilium](https://cilium.io/) sees network flows, and [Hubble](https://docs.cilium.io/en/stable/observability/hubble/) shows them. [Grafana](https://grafana.com/docs/grafana/latest/) queries Prometheus and Loki to show metrics and logs in dashboards. Hubble has its own UI for flows.
 
 ```mermaid
-flowchart RL
+flowchart LR
     prom["Prometheus"] -->|"scrapes"| pods["Pods and nodes"]
     alloy["Alloy"] -->|"reads logs from"| pods
     alloy -->|"pushes to"| loki["Loki"]
