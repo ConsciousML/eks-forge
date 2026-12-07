@@ -2,18 +2,20 @@
 sidebar_position: 4
 title: How Paging Works
 diataxis-tag: explanation
-description: Why only SLO page alerts page, and how they reach PagerDuty. Covers opt-in paging per environment, the routing key from the bootstrap to Alertmanager, the service region, and incidents that open and close themselves.
+description: Why only SLO page alerts and outage probes page, and how they reach PagerDuty. Covers opt-in paging per environment, the routing key from the bootstrap to Alertmanager, the service region, one incident per alert group, and incidents that open and close themselves.
 ---
 
 # How Paging Works
 
-EKS Forge pages the person on call through [PagerDuty](https://www.pagerduty.com/), but only for SLO page alerts, and only in the environments that turn paging on. Every other alert stays in Slack. This page explains why, and how a page reaches PagerDuty.
+EKS Forge pages the person on call through [PagerDuty](https://www.pagerduty.com/), but only for SLO page alerts and an app's outage probe, and only in the environments that turn paging on. Every other alert stays in Slack. This page explains why, and how a page reaches PagerDuty.
 To get paged yourself, follow [Get Your First Page](/docs/monitoring/get-started/paging/). To choose who gets paged, see [Manage On-Call in PagerDuty](/docs/monitoring/paging/manage-on-call-in-pagerduty/).
 
 ## Why Only SLO Alerts Page
-Of all the alerts EKS Forge ships, only the page alert of an SLO reaches PagerDuty. A page notifies the person on call at any hour, so it's kept for the alerts that need someone immediately (see [Pages and Tickets](/docs/monitoring/paging/how-slo-alerting-works/#pages-and-tickets) and [Multi-Window Multi-Burn-Rate Alerts](/docs/monitoring/paging/how-slo-alerting-works/#multi-window-multi-burn-rate-alerts)).
+Of all the alerts EKS Forge ships, only those with `component: slo` and `severity: critical` reach PagerDuty: the page alert of each SLO, and `PodinfoDown`. A page notifies the person on call at any hour, so it's kept for the alerts that need someone immediately (see [Pages and Tickets](/docs/monitoring/paging/how-slo-alerting-works/#pages-and-tickets) and [Multi-Window Multi-Burn-Rate Alerts](/docs/monitoring/paging/how-slo-alerting-works/#multi-window-multi-burn-rate-alerts)).
 
 The reason is that an SLO alert reports a symptom, not a cause. When podinfo's page alert fires, its users are getting errors now, and fast enough to burn the error budget in days. A cause alert like `KubePodCrashLooping` says something is wrong in the cluster, not that anyone notices. A replica can restart in a loop while the others serve every request. The SRE book draws the same line in [Symptoms Versus Causes](https://sre.google/sre-book/monitoring-distributed-systems/#symptoms-versus-causes-g0sEi4).
+
+An SLO alert needs traffic, though. Podinfo's SLIs count the requests its ALB receives, so with no requests they have no data, and a full outage pages nobody. `PodinfoDown` covers that case: it fires when the blackbox probe of podinfo's URL keeps failing, with or without traffic. It isn't an SLO alert, but it reports the same kind of symptom, so it carries `component: slo` to take the same route (see [Routing by Component, Then Severity](/docs/monitoring/alerting/how-alerting-works/#routing-by-component-then-severity)).
 
 Every other alert stays in its Slack channel, the SLO ticket alerts included (see [How Alerting Works](/docs/monitoring/alerting/how-alerting-works/)). They help once someone is paged: the page says users are failing, and the cause alerts in Slack say why.
 
@@ -58,6 +60,8 @@ Neither `pagerduty.enabled` nor `pagerduty.eventsUrl` is written in the app of a
 A PagerDuty account lives in the US or in the EU, chosen at signup, and each region has its own Events API endpoint. Alertmanager has to send its events to your account's region, so the catalog turns [`PAGERDUTY_SERVICE_REGION`](/docs/reference/environment_variable/#pagerduty_token-and-pagerduty_service_region) into `pagerduty.eventsUrl`: the EU endpoint for `eu`, and the US one otherwise.
 ## Incidents Open and Close Themselves
 Alertmanager sends a trigger event when the page alert fires, and PagerDuty opens an incident on the environment's service. The incident's title is the alert's `summary` annotation, like `podinfo is burning its availability error budget`. The person on call often reads only that, on a lock screen, so a summary has to make sense on its own.
+
+Alertmanager sends one event per group of alerts, so one group is one incident (see [One Message per Group](/docs/monitoring/alerting/how-alerting-works/#one-message-per-group)). The title is the `summary` the group's alerts have in common. Since each alert name gets its own group, each page alert gets its own incident, titled with its own summary. Grouped by `namespace` alone, podinfo's availability and latency page alerts would share a group, and so share no summary. The event would carry an empty title, which PagerDuty rejects with a `400`: nobody would be paged.
 
 The receiver also sets `send_resolved`. When the alert resolves, Alertmanager sends a resolve event, and PagerDuty resolves the incident. Nobody has to close it by hand.
 

@@ -30,7 +30,7 @@ flowchart LR
 The pieces are split between two repositories, like everything that runs in the cluster (see [Who Owns What](/docs/applications/how-the-app-of-apps-works/#who-owns-what)). The catalog creates the AWS side: the hosted zones, the certificate, and each app's hostname. The app of apps repository deploys the Kubernetes side: the Gateways, the routes, and ExternalDNS.
 
 ## Public and Private Scopes
-Every route belongs to one of two scopes. The public scope is for the apps your users reach, like podinfo. Its ALB is `internet-facing`, and its records sit in a public hosted zone, so anyone on the internet can resolve and reach it.
+Every route belongs to one of two scopes. The public scope is for the apps your users reach, like podinfo. Its ALB is `internet-facing`, and its records sit in a public hosted zone, so anyone on the internet can resolve and reach it. That ALB serves only podinfo, whose SLOs are measured there (see [Gateway API](#gateway-api)).
 
 The private scope is for the internal tools, like ArgoCD and Grafana. Its ALB is `internal`, with no public IP, and its records sit in a private hosted zone that only the VPC can query.
 
@@ -75,6 +75,8 @@ EKS Forge routes traffic with [Gateway API](https://gateway-api.sigs.k8s.io/), n
 - **It splits the roles.** The platform owns the Gateways, with their ALB, scheme, and certificate. An app only ships an `HTTPRoute`, in its own namespace, and can't change the load balancer it attaches to.
 - **One Gateway is one ALB.** Every route attached to a Gateway shares its ALB, and the ALB is configured by typed resources. With Ingress, the AWS LBC groups resources into one ALB through annotations repeated on each of them.
 - **Ingress is frozen.** Kubernetes no longer adds features to the Ingress API, and points to Gateway API as its successor.
+
+Sharing an ALB has a limit, though. Podinfo's SLOs are measured at the ALB, from its CloudWatch metrics, and the `5xx` the ALB returns itself can't be split per app (see [Podinfo's SLOs](/docs/monitoring/paging/how-slo-alerting-works/#podinfos-slos)). So the public Gateway serves only podinfo, and another public app with an SLO measured the same way gets a Gateway of its own, at about $16/month per ALB (see [Measure at the Load Balancer](/docs/monitoring/paging/add-an-slo-and-page-alert/#measure-at-the-load-balancer)).
 
 ```mermaid
 ---

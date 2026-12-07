@@ -2,7 +2,7 @@
 sidebar_position: 1
 title: How Alerting Works
 diataxis-tag: explanation
-description: How an alert goes from a rule to a Slack message. Covers routing by component then severity, the unrouted channel, Watchdog, and environment-prefixed channels.
+description: How an alert goes from a rule to a Slack message. Covers routing by component then severity, grouping by alert name, the unrouted channel, Watchdog, and environment-prefixed channels.
 ---
 
 # How Alerting Works
@@ -35,11 +35,13 @@ This is deliberate. In a single channel, an ArgoCD sync failure and a full disk 
 | **`loki`** | Loki, and Alloy, which ships the logs to it |
 | **`argocd`** | ArgoCD and the Applications it syncs |
 | **`uptime`** | The endpoints the blackbox exporter probes, and their certificates |
-| **`slo`** | The SLOs of your apps, like podinfo's (see [How SLO Alerting Works](/docs/monitoring/paging/how-slo-alerting-works/)) |
+| **`slo`** | The SLOs of your apps and their outage pages, like podinfo's (see [How SLO Alerting Works](/docs/monitoring/paging/how-slo-alerting-works/)) |
 
 The [routing tree](https://prometheus.io/docs/alerting/latest/configuration/#route) is a flat list of routes, under `alertmanager.config.route` in [`charts/monitoring/kube-prometheus-stack/values.yaml`](https://github.com/ConsciousML/eks-forge-app-of-apps/blob/main/charts/monitoring/kube-prometheus-stack/values.yaml). Alertmanager reads it from top to bottom, and stops at the first route whose matchers all fit. There is one route per pair of `component` and `severity`, and no two of them match the same alert, so their order doesn't matter. Only the first two routes have to stay on top.
 
 Only one route changes its receiver per environment. The route of the `slo` alerts with `severity: critical` posts to `#<environment>-slo-critical`, and also pages PagerDuty where `pagerduty.enabled` is on (see [Paging Is Opt-In per Environment](/docs/monitoring/paging/how-paging-works/#paging-is-opt-in-per-environment)).
+
+On that route, `component: slo` means that an alert pages, not that it comes from an SLO. `PodinfoDown` fires on a failed blackbox probe of podinfo, not on an SLO, but it carries `component: slo` and `severity: critical` so that it pages (see [Why Only SLO Alerts Page](/docs/monitoring/paging/how-paging-works/#why-only-slo-alerts-page)).
 
 ```mermaid
 ---
@@ -56,6 +58,22 @@ flowchart TD
 ```
 
 The second route sends every alert with a `severity` of `info` or `none` to a receiver that posts nowhere. These alerts aren't meant for a person: `InfoInhibitor`, for example, only exists to mute other `info` alerts. The trade-off is that an `info` alert of your own never reaches Slack either, whatever its `component`.
+
+## One Message per Group
+Alertmanager doesn't send alerts one by one. It [groups](https://prometheus.io/docs/alerting/latest/alertmanager/#grouping) the firing alerts of a route by the labels in `group_by`, and sends each group as one notification: one Slack message, and one PagerDuty incident for a page (see [Incidents Open and Close Themselves](/docs/monitoring/paging/how-paging-works/#incidents-open-and-close-themselves)). The root of the routing tree sets `group_by: [namespace, alertname]`, and every route inherits it.
+
+A message's title comes from the labels its alerts share, like `[FIRING:1] PodinfoDown (critical)`, with their `alertname` and `severity`. Two different alerts share no `alertname`, so a group that holds both gets a title without one.
+
+The chart's default groups by `namespace` alone. That works for the cluster's own alerts, which carry the namespace they're about, but SLO alerts carry no `namespace`: every SLO alert of a route would land in the same group. Adding `alertname` gives each alert its own group.
+
+For example, podinfo's availability and latency page alerts fire together while its pods are overloaded. Both carry `component: slo` and `severity: critical`, so they take the same route:
+
+| `group_by` | Messages in `#<environment>-slo-critical` |
+|---|---|
+| **`[namespace]`** | One, titled `[FIRING:2]  (critical)`, with no alert name |
+| **`[namespace, alertname]`** | Two, titled `[FIRING:1] PodinfoAvailabilityBudgetBurn (critical)` and `[FIRING:1] PodinfoLatencyBudgetBurn (critical)` |
+
+The same alert firing several times in one namespace still makes one group, like `KubePodCrashLooping` for three pods of the `loki` namespace. The trade-off is that two alerts about the same failure, like the two above, send two messages instead of one.
 
 ## How an Alert Gets Its `component`
 Almost every published rule follows the `severity` convention, so alerts already carry it. `component` is EKS Forge's own label, and no upstream rule has it. It's added in the app of apps repository, in a place that depends on where the rule comes from.

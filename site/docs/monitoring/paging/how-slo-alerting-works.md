@@ -2,7 +2,7 @@
 sidebar_position: 3
 title: How SLO Alerting Works
 diataxis-tag: explanation
-description: How podinfo's SLOs turn failed requests into page and ticket alerts. Covers SLIs, SLOs, error budgets, burn rates, multi-window multi-burn-rate alerts, page and ticket severities, Sloth, and the SLO dashboards.
+description: How podinfo's SLOs turn failed requests into page and ticket alerts. Covers SLIs, SLOs, error budgets, burn rates, multi-window multi-burn-rate alerts, page and ticket severities, Sloth, SLIs measured at the load balancer, and the SLO dashboards.
 ---
 
 # How SLO Alerting Works
@@ -22,7 +22,7 @@ SLI = bad events / total events
 
 It ranges from `0`, when no event failed, to `1`, when every event did.
 
-For podinfo's availability, a bad event is a request that fails with a `5xx`. If podinfo serves 2,000 requests in an hour and 10 of them fail, its SLI over that hour is `10 / 2000 = 0.005`, or 0.5%.
+For podinfo's availability, a bad event is a request that fails with a `5xx` at its load balancer, whether podinfo returns it or the load balancer does. If podinfo serves 2,000 requests in an hour and 10 of them fail, its SLI over that hour is `10 / 2000 = 0.005`, or 0.5%.
 
 Counting failures alone wouldn't work, because the count grows with traffic. Fifty failed requests are an outage at a hundred requests a minute, and noise at a hundred thousand. Dividing by the total gives the SLI the same meaning at any traffic level.
 
@@ -90,11 +90,19 @@ The spec is a `PrometheusServiceLevel` custom resource. Each SLO in it sets its 
   objective: 99
   sli:
     events:
-      errorQuery: sum(rate(http_request_duration_seconds_count{namespace="podinfo", path!~"healthz|readyz|metrics", status=~"5.."}[{{.window}}]))
-      totalQuery: sum(rate(http_request_duration_seconds_count{namespace="podinfo", path!~"healthz|readyz|metrics"}[{{.window}}]))
+      errorQuery: |
+        (sum(sum_over_time(aws_applicationelb_httpcode_target_5_xx_count_sum{tag_eks_forge_io_slo_service="podinfo"}[{{.window}}])) or vector(0))
+        +
+        (sum(sum_over_time(aws_applicationelb_httpcode_elb_5_xx_count_sum{tag_eks_forge_io_slo_service="podinfo"}[{{.window}}])) or vector(0))
+      totalQuery: |
+        (
+          (sum(sum_over_time(aws_applicationelb_request_count_sum{tag_eks_forge_io_slo_service="podinfo"}[{{.window}}])) or vector(0))
+          +
+          (sum(sum_over_time(aws_applicationelb_httpcode_elb_503_count_sum{tag_eks_forge_io_slo_service="podinfo"}[{{.window}}])) or vector(0))
+        ) > 0
 ```
 
-`{{.window}}` is a placeholder. Sloth replaces it with each window the alerts need, so one query gives the SLI over all of them. The spec doesn't set the 30-day window or the four alert conditions either: they're Sloth's defaults, listed in the [`sloth` Helm Chart](/docs/reference/helm_charts/monitoring/sloth/) reference.
+The queries read the metrics of podinfo's load balancer (see [Podinfo's SLOs](#podinfos-slos)). `{{.window}}` is a placeholder. Sloth replaces it with each window the alerts need, so one query gives the SLI over all of them. The spec doesn't set the 30-day window or the four alert conditions either: they're Sloth's defaults, listed in the [`sloth` Helm Chart](/docs/reference/helm_charts/monitoring/sloth/) reference.
 
 The Sloth controller watches every `PrometheusServiceLevel`, and writes a [`PrometheusRule`](https://prometheus-operator.dev/docs/api-reference/api/#monitoring.coreos.com/v1.PrometheusRule) next to each one, in the same namespace. Prometheus loads it like any other rule.
 
@@ -119,6 +127,18 @@ Every SLO labels its alerts `component: slo`, whatever app it covers, and Alertm
 
 ## Podinfo's SLOs
 Podinfo's two SLOs, one for availability and one for latency, are an example pattern for a service that answers requests. They're set in [`manifests/podinfo/podinfo-slo.yaml`](https://github.com/ConsciousML/eks-forge-app-of-apps/blob/main/manifests/podinfo/podinfo-slo.yaml), and the [`podinfo` Manifests](/docs/reference/manifests/podinfo/) reference lists the other files. To choose the SLIs of your own app, see [What to Measure Using SLIs](https://sre.google/workbook/implementing-slos/#what-to-measure-using-slis) in the SRE workbook.
+
+Both SLIs are measured at podinfo's ALB, the load balancer in front of it, not by podinfo itself. [`yace`](/docs/reference/helm_charts/monitoring/yace/) exports the ALB's CloudWatch metrics to Prometheus. They're closer to what users get:
+- **Latency** reads the ALB's `TargetResponseTime`: the time from the ALB forwarding a request to podinfo sending its response headers. It includes the time a saturated pod queues a request before handling it, which podinfo's own request histogram misses, since it only starts timing in the handler.
+- **Availability** counts the `5xx` podinfo returns and those the ALB returns itself: `502` when podinfo's response is invalid or its connection drops, `504` when it doesn't answer in time, and `503` when no pod is healthy. The ALB answers `502` and `504` without a valid response from podinfo, so `TargetResponseTime` has no sample for them, and only the availability SLI counts them.
+
+The ALB's own `5xx` can't be split per app, so podinfo has an ALB to itself: it's the only app on the public Gateway (see [Gateway API](/docs/networking/how-ingress-works/#gateway-api)).
+
+The trade-off is delay. CloudWatch data reaches Prometheus 3 to 5 minutes after the requests, so podinfo's SLO alerts fire and resolve that much later than they would on podinfo's own metrics.
+
+The ALB also only measures the requests it receives. With no traffic, the SLIs have no data, and a full outage fires no SLO alert. That's why podinfo also has `PodinfoDown`, a page on its blackbox probe (see [Why Only SLO Alerts Page](/docs/monitoring/paging/how-paging-works/#why-only-slo-alerts-page)).
+
+For the queries behind each SLI, see [Measure at the Load Balancer](/docs/monitoring/paging/add-an-slo-and-page-alert/#measure-at-the-load-balancer).
 
 ## The SLO Dashboards
 Grafana's **SLOs** folder holds two community dashboards for Sloth. [High level Sloth SLOs](https://grafana.com/grafana/dashboards/14643-high-level-sloth-slos/) gives an overview of every SLO. [SLO / Detail](https://grafana.com/grafana/dashboards/14348-slo-detail/) shows one SLO at a time, with its SLI, its burn rate, and its remaining error budget.
