@@ -128,15 +128,15 @@ Every SLO labels its alerts `component: slo`, whatever app it covers, and Alertm
 ## Podinfo's SLOs
 Podinfo's two SLOs, one for availability and one for latency, are an example pattern for a service that answers requests. They're set in [`manifests/podinfo/podinfo-slo.yaml`](https://github.com/ConsciousML/eks-forge-app-of-apps/blob/main/manifests/podinfo/podinfo-slo.yaml), and the [`podinfo` Manifests](/docs/reference/manifests/podinfo/) reference lists the other files. To choose the SLIs of your own app, see [What to Measure Using SLIs](https://sre.google/workbook/implementing-slos/#what-to-measure-using-slis) in the SRE workbook.
 
-Both SLIs are measured at podinfo's ALB, the load balancer in front of it, not by podinfo itself. [`yace`](/docs/reference/helm_charts/monitoring/yace/) exports the ALB's CloudWatch metrics to Prometheus. They're closer to what users get:
+Both SLIs are measured at podinfo's ALB, the load balancer in front of it, not by podinfo itself. [`yace`](/docs/reference/helm_charts/monitoring/yace/) exports the ALB's CloudWatch metrics to Prometheus. The ALB's metrics are closer to what users get:
 - **Latency** reads the ALB's `TargetResponseTime`: the time from the ALB forwarding a request to podinfo sending its response headers. It includes the time a saturated pod queues a request before handling it, which podinfo's own request histogram misses, since it only starts timing in the handler.
-- **Availability** counts the `5xx` podinfo returns and those the ALB returns itself: `502` when podinfo's response is invalid or its connection drops, `504` when it doesn't answer in time, and `503` when no pod is healthy. The ALB answers `502` and `504` without a valid response from podinfo, so `TargetResponseTime` has no sample for them, and only the availability SLI counts them.
+- **Availability** counts the `5xx` podinfo returns and those the ALB returns itself: `502` when podinfo's response is invalid or its connection drops, `504` when it doesn't answer in time, and `503` when no pod is registered behind it. The ALB answers `502` and `504` without a valid response from podinfo, so `TargetResponseTime` has no sample for them, and only the availability SLI counts them.
 
 The ALB's own `5xx` can't be split per app, so podinfo has an ALB to itself: it's the only app on the public Gateway (see [Gateway API](/docs/networking/how-ingress-works/#gateway-api)).
 
 The trade-off is delay. CloudWatch data reaches Prometheus 3 to 5 minutes after the requests, so podinfo's SLO alerts fire and resolve that much later than they would on podinfo's own metrics.
 
-The ALB also only measures the requests it receives. With no traffic, the SLIs have no data, and a full outage fires no SLO alert. That's why podinfo also has `PodinfoDown`, a page on its blackbox probe (see [Why Only SLO Alerts Page](/docs/monitoring/paging/how-paging-works/#why-only-slo-alerts-page)).
+The ALB also only measures the requests it receives. With little or no traffic, the SLIs count too few requests to page reliably, even during a full outage. That's why podinfo also has `PodinfoDown`, a page on its blackbox probe (see [Why Only SLO Alerts Page](/docs/monitoring/paging/how-paging-works/#why-only-slo-alerts-page)).
 
 For the queries behind each SLI, see [Measure at the Load Balancer](/docs/monitoring/paging/add-an-slo-and-page-alert/#measure-at-the-load-balancer).
 

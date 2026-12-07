@@ -7,7 +7,7 @@ description: How an alert goes from a rule to a Slack message. Covers routing by
 
 # How Alerting Works
 
-EKS Forge sends each alert to a Slack channel named after its environment, its component, and its severity. SLO page alerts can also page PagerDuty (see [How Paging Works](/docs/monitoring/paging/how-paging-works/)). This page explains why, and how the routing works.
+EKS Forge sends each alert to a Slack channel named after its environment, its component, and its severity. SLO page alerts and outage probes like `PodinfoDown` can also page PagerDuty (see [How Paging Works](/docs/monitoring/paging/how-paging-works/)). This page explains why, and how the routing works.
 For the steps to add your own alert, see [Add an Alert](/docs/monitoring/alerting/add-an-alert/). If you've never seen an alert reach Slack, follow [Follow an Alert](/docs/monitoring/get-started/alerts/) first.
 
 ## From a Rule to a Slack Message
@@ -41,7 +41,7 @@ The [routing tree](https://prometheus.io/docs/alerting/latest/configuration/#rou
 
 Only one route changes its receiver per environment. The route of the `slo` alerts with `severity: critical` posts to `#<environment>-slo-critical`, and also pages PagerDuty where `pagerduty.enabled` is on (see [Paging Is Opt-In per Environment](/docs/monitoring/paging/how-paging-works/#paging-is-opt-in-per-environment)).
 
-On that route, `component: slo` means that an alert pages, not that it comes from an SLO. `PodinfoDown` fires on a failed blackbox probe of podinfo, not on an SLO, but it carries `component: slo` and `severity: critical` so that it pages (see [Why Only SLO Alerts Page](/docs/monitoring/paging/how-paging-works/#why-only-slo-alerts-page)).
+On that route, `component: slo` with `severity: critical` means that an alert pages, not that it comes from an SLO. `PodinfoDown` fires on a failed blackbox probe of podinfo, not on an SLO, but it carries `component: slo` and `severity: critical` so that it pages (see [Why Only SLO Alerts Page](/docs/monitoring/paging/how-paging-works/#why-only-slo-alerts-page)).
 
 ```mermaid
 ---
