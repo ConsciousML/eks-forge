@@ -14,16 +14,16 @@ For a hands-on tour of the tools, see [Monitor Your Cluster](/docs/monitoring/ge
 [Prometheus](https://prometheus.io/) collects and stores metrics. [Alloy](https://grafana.com/docs/alloy/latest/) collects logs, and [Loki](https://grafana.com/docs/loki/latest/) stores them. [Cilium](https://cilium.io/) sees network flows, and [Hubble](https://docs.cilium.io/en/stable/observability/hubble/) shows them. [Grafana](https://grafana.com/docs/grafana/latest/) queries Prometheus and Loki to show metrics and logs in dashboards. Hubble has its own UI for flows.
 
 ```mermaid
-flowchart LR
-    pods["Pods and nodes"] -->|"scraped by"| prom["Prometheus"]
-    pods -->|"logs read by"| alloy["Alloy"]
+flowchart RL
+    prom["Prometheus"] -->|"scrapes"| pods["Pods and nodes"]
+    alloy["Alloy"] -->|"reads logs from"| pods
     alloy -->|"pushes to"| loki["Loki"]
     loki -->|"stores in"| s3["S3"]
-    prom -->|"queried by"| grafana["Grafana"]
-    loki -->|"queried by"| grafana
-    pods -->|"traffic seen by"| cilium["Cilium"]
-    cilium -->|"flows read by"| hubble["Hubble"]
-    cilium -->|"flow metrics scraped by"| prom
+    grafana["Grafana"] -->|"queries"| prom
+    grafana -->|"queries"| loki
+    cilium["Cilium"] -->|"sees traffic of"| pods
+    hubble["Hubble"] -->|"reads flows from"| cilium
+    prom -->|"scrapes flow metrics from"| cilium
 ```
 
 ## Why Prometheus Picks Up Every Monitor
