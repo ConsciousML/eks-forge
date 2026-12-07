@@ -29,6 +29,8 @@ The [app of apps CI](https://github.com/ConsciousML/eks-forge-app-of-apps/blob/m
 
 The trade-off is that a green catalog or app of apps CI doesn't show the change works on a cluster. Only the live CI does, by deploying `staging` from scratch (see [Why Ephemeral Staging](/docs/ci-cd/limitations-and-improvements/#why-ephemeral-staging)).
 
+The catalog CI plans, and the live CI and the CD deploy, only the [optional features](/docs/optional-features/) whose GitHub Actions variable the [Feature Toggles Bootstrap](/docs/optional-features/feature-toggles-bootstrap/) set (see [CI Deploys What You Enabled](/docs/optional-features/how-optional-features-work/#ci-deploys-what-you-enabled)).
+
 ## The Live Flow
 A pull request in the live repository goes through CI, then CD once it's merged:
 
