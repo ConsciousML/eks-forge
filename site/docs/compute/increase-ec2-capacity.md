@@ -1,5 +1,5 @@
 ---
-sidebar_position: 2
+sidebar_position: 3
 title: Increase EC2 Capacity
 diataxis-tag: how-to
 description: Raise the vCPU capacity available to the cluster, across the three limits that cap it.

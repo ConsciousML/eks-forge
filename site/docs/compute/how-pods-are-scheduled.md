@@ -85,7 +85,7 @@ sequenceDiagram
 It also hosts components the cluster needs even when Karpenter is unhealthy: CoreDNS, metrics-server, and Hubble, so you can still troubleshoot Karpenter node networking when no Karpenter node is working.
 
 ## The Karpenter NodePools
-Both NodePools launch nodes on demand and remove them once they're no longer needed. What sets them apart is how willing Karpenter is to [disrupt](https://karpenter.sh/docs/concepts/disruption/) your pods to save money: moving them onto fewer or cheaper nodes, a process called [consolidation](https://karpenter.sh/docs/concepts/disruption/#consolidation).
+Both NodePools launch nodes on demand and remove them once they're no longer needed. The demand often comes from an autoscaler adding pods (see [How Autoscaling Works](/docs/compute/how-autoscaling-works/)). What sets them apart is how willing Karpenter is to [disrupt](https://karpenter.sh/docs/concepts/disruption/) your pods to save money: moving them onto fewer or cheaper nodes, a process called [consolidation](https://karpenter.sh/docs/concepts/disruption/#consolidation).
 
 ### Critical NodePool
 The [`critical` NodePool](https://github.com/ConsciousML/eks-forge-catalog/blob/main/units/eks/addons/karpenter/node_pool/critical/terragrunt.hcl) trades cost for stability. Karpenter waits longer before consolidating its nodes, disrupts only one at a time, and gives pods time to shut down cleanly. It's for workloads where a restart at the wrong moment hurts, like ArgoCD, Prometheus, and Loki.
