@@ -13,6 +13,7 @@ hooks:
 ---
 
 For an eks-forge pull request number, load the `reviewing-doc-pr` skill and follow it. For a doc
-page (a file path or a site route), load `reviewing-doc-page` and follow it. If the caller gives
+page (a file path or a site route), load `reviewing-doc-page` and `reviewing-doc-facts`, and run
+both on that page. If the caller gives
 neither, stop and report that you need one. `.claude/hooks/read-only-bash.sh` blocks every Bash
 command that isn't read-only.

@@ -60,9 +60,7 @@
 
     <restrictions>
      - Read sources directly instead of spawning Explore or Task agents
-     - Review a doc page or a docs pull request with the `reviewing-doc-page` or `reviewing-doc-pr`
-       skill, in this session. Spawn the `review-agent` subagent only when the user asks for an
-       agent. Never review with a `general-purpose` agent
+     - Never review with a `general-purpose` agent
      - Edit files with the Edit or Write tool, not with shell heredocs, `sed -i`, or scripts. Edits
        show as reviewable diffs, and a worktree-isolated agent refuses shell commands whose text
        mentions git.
@@ -71,6 +69,13 @@
     <instructions>
         Read the files the user points to first. Then judge if you have enough context to act.
         If not, expand deliberately.
+
+        Run doc reviews in this session:
+        - When asked to review a doc page, load `reviewing-doc-page` and `reviewing-doc-facts`, and
+          run both on that page.
+        - When asked to review a docs pull request, load `reviewing-doc-pr`. It runs
+          `reviewing-doc-facts`, then `reviewing-doc-page` on each page the pull request changes.
+        - Spawn the `review-agent` subagent only when the user asks for an agent.
 
         When you face an important design decision, pause and discuss with the user. In autonomous
         mode (e.g. the `pr-agent` subagent), decide, and list the decision in the PR body.
