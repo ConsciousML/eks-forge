@@ -63,6 +63,8 @@ Read the page as its reader would, in order, and check it against its `diataxis-
 
 Read the siblings with the same `diataxis-tag`, following wrappers to their `_external` source.
 Check the prose of each page against `aligning-doc-prose` and those siblings, bullet by bullet.
+Report every idiom or metaphor as a finding, with a literal rewrite (see the Rules of
+`aligning-doc-prose`), even when a sibling uses the same phrasing.
 
 ## 5. Structure and Links
 
