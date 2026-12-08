@@ -47,7 +47,9 @@ flowchart LR
     od --> nc
 ```
 
-One toleration lets a pod onto both pools, and a `karpenter.sh/capacity-type` nodeSelector picks one. [Spot](https://aws.amazon.com/ec2/spot/) nodes cost a fraction of the on-demand price, but AWS can reclaim them with a two-minute notice. On-demand nodes are never reclaimed. A pod without the nodeSelector lands on either pool, in no set order.
+One toleration lets a pod onto both pools, and a `karpenter.sh/capacity-type` nodeSelector picks one. [Spot](https://aws.amazon.com/ec2/spot/) nodes cost a fraction of the on-demand price, but AWS can reclaim them with a two-minute notice. On-demand nodes are never reclaimed for capacity.
+
+A pod without the nodeSelector fits both pools, and the spot pool wins. Karpenter tries NodePools by their `weight`, and breaks a tie by name, so with no weight set, `gpu-spot-node-pool` comes before `gpu-on-demand-node-pool`. It falls back to the on-demand pool only when no spot instance can launch. Spot as the default keeps the bill low, at the cost of interruptions for a pod that didn't ask for on-demand.
 
 A single NodePool allowing both capacity types would also let a pod pick one. It exists twice because spot and on-demand GPU capacity have separate AWS quotas, and a NodePool's CPU limit counts all its nodes together. Two pools give each quota its own limit (see [Quotas Cap Each Pool](#quotas-cap-each-pool)).
 
@@ -56,7 +58,7 @@ A GPU node needs the NVIDIA driver and the [container toolkit](https://github.co
 
 EKS Forge uses the [EKS-optimized AL2023 NVIDIA AMI](https://docs.aws.amazon.com/eks/latest/userguide/ml-eks-optimized-ami.html) instead, which ships the driver and the toolkit preinstalled. The EC2NodeClass selects it with an `al2023` alias, like core's, and Karpenter picks the NVIDIA variant of the AMI on GPU instance types. A node is ready for GPU pods once it boots, with no driver to install, and AWS tests the driver against the AMI's kernel. Only the device plugin and the DCGM exporter remain to deploy, each from its own chart.
 
-The trade-off is control over the driver. Its version is whatever the AMI ships, and it changes when a new AMI is released, so you can't hold the driver back or move it forward on its own. You also don't get the Operator's node labels: the device plugin's chart expects them by default, so EKS Forge replaces its affinity with a Karpenter label (see [GPU DaemonSets Run Only on GPU Nodes](#gpu-daemonsets-run-only-on-gpu-nodes)).
+The trade-off is control over the driver. Its version is whatever the AMI ships, so you can't hold the driver back or move it forward on its own. In `dev`, the `al2023@latest` alias moves it with each AMI release, and Karpenter drifts the GPU nodes to the new AMI. `staging` and `prod` pin the same AMI release as core, so the driver changes only when you bump that pin. You also don't get the Operator's node labels: the device plugin's chart expects them by default, so EKS Forge replaces its affinity with a Karpenter label (see [GPU DaemonSets Run Only on GPU Nodes](#gpu-daemonsets-run-only-on-gpu-nodes)).
 
 ## GPU DaemonSets Run Only on GPU Nodes
 Core [DaemonSets](/docs/compute/how-pods-are-scheduled/#daemonsets) tolerate every taint and run on every node, GPU nodes included. The device plugin and the DCGM exporter are the opposite case: a GPU is all they work with, so a pod of theirs on a node without one would only waste resources.
@@ -72,7 +74,7 @@ The `karpenter.k8s.aws/instance-gpu-count` requirement allows only single-GPU in
 The trade-off is that a pod can't request more than one GPU. Workloads spanning several GPUs on one machine, like multi-GPU training, need a pool of their own.
 
 ### A Family Allowlist
-The `karpenter.k8s.aws/instance-family` requirement lists G families only, like `g4dn`, `g5`, and `g6`. They fall under the G and VT quotas the feature requests, unlike P instances, which have quotas of their own. Each family on the list has an NVIDIA GPU of [CUDA compute capability](https://developer.nvidia.com/cuda-gpus) 7.5 or higher, which recent CUDA releases require, and local NVMe storage.
+The `karpenter.k8s.aws/instance-family` requirement lists G families only, like `g4dn`, `g5`, and `g6`. They fall under the G and VT quotas the feature requests, unlike P instances, which have quotas of their own. Each family on the list has an NVIDIA GPU of [CUDA compute capability](https://developer.nvidia.com/cuda-gpus) 7.5 or higher, which CUDA 13 and later require, and local NVMe storage.
 
 ### RAID0 Instance Store
 The EC2NodeClass sets `instanceStorePolicy: RAID0`, which combines the instance's local NVMe disks into one volume and puts the kubelet's and containerd's data on it. GPU images and the model files written to `emptyDir` volumes run into gigabytes, and the NVMe is both faster and larger than the root EBS volume, which keeps the AMI's default size for the OS.
@@ -84,7 +86,9 @@ GPU instances don't launch under the Standard vCPU quotas that core's nodes coun
 
 Each pool's CPU limit matches its quota, so Karpenter stops launching nodes before AWS refuses them. The pods it can't place stay `Pending` until a GPU node frees up. Without the limit, Karpenter would keep creating nodes that AWS refuses, and retry them.
 
-The trade-off is that the two values must move together: a raised quota gives no extra capacity until the pool's limit is raised as well (see [Increase EC2 Capacity](/docs/compute/increase-ec2-capacity/)).
+The limit also caps the instance size. 8 vCPUs fit two `xlarge` nodes or one `2xlarge` per pool, so the larger families on the allowlist only launch once the limit is raised.
+
+The trade-off is that the two values must move together: a raised quota gives no extra capacity until the pool's limit is raised as well (see [Raise the GPU Capacity](/docs/optional-features/gpu-support/run-a-gpu-workload/#raise-the-gpu-capacity)).
 
 ## Consolidation Saves on Empty Nodes
 Both pools use the same [disruption](https://karpenter.sh/docs/concepts/disruption/) settings. Their consolidation policy, `WhenEmptyOrUnderutilized`, lets Karpenter remove a node that's empty, or replace one whose pods would fit on cheaper capacity. It acts once a node has been a candidate for `consolidateAfter` (5 minutes). The disruption budgets then decide how many nodes go at once:

@@ -41,7 +41,7 @@ Notice it now requests 8 vCPUs for each GPU quota. It does so only when `FEATURE
 Then, run the two checks again. Once AWS approves the requests, you should see `8.0` for both.
 
 :::warning
-AWS often reviews GPU quota requests manually, which can take a day or more. Until it approves them, a GPU pod stays `Pending`, and Karpenter logs `MaxSpotInstanceCountExceeded`. Stop here, track the requests in the [Service Quotas request history console](https://console.aws.amazon.com/servicequotas/home/requests), and come back once both are approved.
+AWS often reviews GPU quota requests manually, which can take a day or more. Until it approves them, a GPU pod stays `Pending`, and Karpenter logs `MaxSpotInstanceCountExceeded` (spot) or `VcpuLimitExceeded` (on-demand). You can finish this tutorial in the meantime, since none of its steps launch a GPU node, but you'll need both approved before [Run Your First GPU Workload](/docs/optional-features/gpu-support/get-started/run-your-first-gpu-workload/). Track the requests in the [Service Quotas request history console](https://console.aws.amazon.com/servicequotas/home/requests).
 :::
 
 ## Turn the Feature On in CI
@@ -59,7 +59,7 @@ terragrunt stack generate
 terragrunt run --all apply --backend-bootstrap --non-interactive --no-stack-generate
 ```
 
-It returns only once ArgoCD has deployed the feature's applications.
+It returns only once ArgoCD has deployed the feature's applications. Core is already deployed and only gets refreshed, so this is much faster than the first deployment.
 
 ## Check the Feature
 First, list the ArgoCD applications of the feature:
@@ -83,21 +83,24 @@ Next, list the Karpenter NodePools:
 kubectl get nodepools | grep gpu
 ```
 
-You should see the two GPU NodePools, `gpu-spot-node-pool` and `gpu-on-demand-node-pool`, next to the core ones.
+You should see the two GPU NodePools, `gpu-spot-node-pool` and `gpu-on-demand-node-pool`.
 
 Then, list the DaemonSets of the `gpu` namespace:
 ```bash
 kubectl get daemonsets -n gpu
 ```
 
-You should see the NVIDIA device plugin and the DCGM exporter, both with `0` pods desired:
+You should see the NVIDIA device plugin and the DCGM exporter, all with `0` pods desired:
 ```text
-NAME                       DESIRED   CURRENT   READY   UP-TO-DATE   AVAILABLE   ...
-gpu-dcgm-exporter          0         0         0       0            0           ...
-gpu-nvidia-device-plugin   0         0         0       0            0           ...
+NAME                                          DESIRED   CURRENT   READY   UP-TO-DATE   AVAILABLE   ...
+gpu-dcgm-exporter                             0         0         0       0            0           ...
+gpu-nvidia-device-plugin                      0         0         0       0            0           ...
+gpu-nvidia-device-plugin-mps-control-daemon   0         0         0       0            0           ...
 ```
 
-They only run on GPU nodes, and there are none yet. Check it:
+The third one is the device plugin's [MPS](https://docs.nvidia.com/deploy/mps/) daemon, for sharing a GPU between pods. EKS Forge doesn't use MPS, so it stays at `0` even on GPU nodes.
+
+The first two only run on GPU nodes, and there are none yet. Check it:
 ```bash
 kubectl get nodes -l karpenter.k8s.aws/instance-gpu-manufacturer=nvidia
 ```

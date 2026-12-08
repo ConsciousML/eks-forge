@@ -36,11 +36,11 @@ spec:
 
 Pick the `karpenter.sh/capacity-type` value that fits your workload:
 - `spot`: the cheapest, but AWS can reclaim the node with a 2 minute notice. Use it for a workload that can restart.
-- `on-demand`: costs more, and AWS never reclaims it. Use it for a job that can't restart.
+- `on-demand`: costs more, and AWS never reclaims it for capacity. Use it for a job that can't restart.
 
-Without the nodeSelector, the pod lands on either pool, in no set order.
+Without the nodeSelector, Karpenter tries the spot pool first, and falls back to on-demand only when no spot instance is available.
 
-For a complete example, see [`manifests/features/gpu/smoke-test/gpu-smoke-test-cronjob.yaml`](https://github.com/ConsciousML/eks-forge-app-of-apps/blob/main/manifests/features/gpu/smoke-test/gpu-smoke-test-cronjob.yaml).
+The [`gpu-smoke-test` CronJob](https://github.com/ConsciousML/eks-forge-app-of-apps/blob/main/manifests/features/gpu/smoke-test/gpu-smoke-test-cronjob.yaml) shows the toleration and the limit in a full manifest. It leaves out the nodeSelector, so it fits both pools.
 
 ## Set a Minimum GPU Memory
 
@@ -54,12 +54,12 @@ spec:
           - matchExpressions:
               - key: karpenter.k8s.aws/instance-gpu-memory
                 operator: Gt
-                values: ["20479"] # more than 20 GiB
+                values: ["20479"] # at least 20 GiB
 ```
 
 Karpenter then launches the cheapest allowed instance type that matches it and the pod's CPU and memory requests.
 
-The value is in MiB, as AWS reports it, which is below the GPU's marketing size: an A10G or L4 sold as 24 GB reads `22888`, not `24576`. Pick your floor from the GPU memory of each family the NodePools allow:
+The value is in MiB, as AWS reports it, which doesn't always match the GPU's marketing size: an A10G or L4 sold as 24 GB reads `22888`, not `24576`. Pick your floor from the GPU memory of each family the NodePools allow, and check that your CUDA build supports the family's compute capability:
 
 | Family | GPU | `instance-gpu-memory` (MiB) | CUDA compute capability |
 |--------|-----|------------------------------|-------------------------|
@@ -70,16 +70,20 @@ The value is in MiB, as AWS reports it, which is below the GPU's marketing size:
 | `g6e` | L40S | 45776 | 8.9 |
 | `g7e` | RTX PRO 6000 | 98304 | 12.0 |
 
+The pools' default CPU limit of 8 vCPUs caps the instances too. The smallest `gr6` has 16 vCPUs, so it never launches until you [raise the GPU capacity](#raise-the-gpu-capacity), and a single `g7` or `g7e` takes the whole limit of its pool.
+
 ## Size the GPU Memory
 
 Find the floor your workload needs by repeating these steps:
 1. Estimate the GPU memory the workload needs, such as the size of the model's weights plus room for its inputs.
 2. Set the `instance-gpu-memory` floor to that estimate, as in [Set a Minimum GPU Memory](#set-a-minimum-gpu-memory).
-3. Run the workload under its usual load. In Grafana, open the **NVIDIA DCGM Exporter Dashboard** of the **GPU** folder, as in [Open a Dashboard](/docs/monitoring/get-started/metrics/#open-a-dashboard), and read the **GPU Framebuffer Mem Used** panel.
+3. [Deploy the workload](#deploy-the-workload), and run it under its usual load. In Grafana, open the **NVIDIA DCGM Exporter Dashboard** of the **GPU** folder, as in [Open a Dashboard](/docs/monitoring/get-started/metrics/#open-a-dashboard), and read the **GPU Framebuffer Mem Used** panel.
 4. If the memory used is close to the GPU's memory, raise the floor. If it's far below, lower it to get a cheaper instance.
 
 :::warning
-Frameworks such as vLLM and PyTorch reserve GPU memory ahead of use, so the dashboard shows more than the workload needs. For them, read the memory the framework reports it uses instead.
+Some frameworks hold more GPU memory than they use, so the dashboard shows more than the workload needs:
+- vLLM takes a share of the GPU's memory up front, set by `--gpu-memory-utilization` (0.92 by default), whatever the GPU. The panel always reads close to full, so size the floor from the model weights and KV cache sizes vLLM logs at startup instead.
+- PyTorch's caching allocator keeps freed memory reserved, so the panel shows its peak reservation. Read `torch.cuda.max_memory_allocated()` instead.
 :::
 
 To set the pod's CPU and memory requests, see [Right-Size a Workload](/docs/compute/right-size-a-workload/).
@@ -93,20 +97,32 @@ metadata:
     karpenter.sh/do-not-disrupt: "true"
 ```
 
-The annotation stops consolidation from removing the node. It delays drift and expiry only by the NodePool's `terminationGracePeriod`, which the `node_pool_termination_grace_period` value of the `stack "gpu"` block sets (`1h` by default). It doesn't stop AWS from reclaiming a spot node, so run a job that can't restart on `on-demand`.
+The annotation stops consolidation from removing the node, but delays drift and expiry by at most `node_pool_termination_grace_period` (`1h` in the shipped stack files). It doesn't stop AWS from reclaiming a spot node, so run a job that can't restart on `on-demand`. For why, see [Consolidation Saves on Empty Nodes](/docs/optional-features/gpu-support/how-gpu-support-works/#consolidation-saves-on-empty-nodes).
 
 ## Deploy the Workload
 
-Ship the change to your cluster by following [Edit an App](/docs/applications/add-edit-or-remove-an-app/#edit-an-app).
+Ship the change to your cluster by following [Add, Edit, or Remove an App](/docs/applications/add-edit-or-remove-an-app/).
 
-If the pod stays `Pending`, check that the GPU nodes work. With `kubectl` pointed at the cluster, run the `gpu-smoke-test`:
+If the pod stays `Pending`, read why in its events and in Karpenter's logs:
+```bash
+kubectl describe pod <pod> -n <namespace>
+kubectl logs -n kube-system deployment/karpenter | grep -i gpu
+```
+
+The usual causes:
+- The pod's toleration, nodeSelector, or GPU memory floor match no GPU NodePool or instance.
+- The pod's CPU and memory requests, with its floor, fit no instance under the pool's CPU limit.
+- The pool is at its CPU limit, held by other GPU pods.
+- The pool's quota isn't approved: Karpenter logs `MaxSpotInstanceCountExceeded` (spot) or `VcpuLimitExceeded` (on-demand).
+
+To check that the GPU nodes work at all, run the `gpu-smoke-test`:
 ```bash
 kubectl create job --from=cronjob/gpu-smoke-test gpu-smoke-test-manual -n gpu
 kubectl wait --for=condition=complete job/gpu-smoke-test-manual -n gpu --timeout=15m
 kubectl logs job/gpu-smoke-test-manual -n gpu
 ```
 
-If the logs show `Test PASSED`, the GPU nodes work: check your pod's toleration, nodeSelector, and GPU memory floor against the sections above. For more about the test, see the [`gpu` Smoke Test Manifests](/docs/reference/manifests/features/gpu/smoke-test/) reference.
+If the logs show `Test PASSED`, the smallest GPU node of a pool launches and works, so the cause is in your pod's spec or the pool's capacity. For more about the test, see the [`gpu` Smoke Test Manifests](/docs/reference/manifests/features/gpu/smoke-test/) reference.
 
 ## Raise the GPU Capacity
 
@@ -119,14 +135,14 @@ Each GPU NodePool's CPU limit matches its account quota:
 
 Raise a pool's limit and its quota together. A limit above the quota lets Karpenter try nodes AWS refuses, and the pods stay `Pending`. The quotas are account-wide, shared by every environment on the account.
 
-First, raise the quota: set `gpu_spot_desired_value` or `gpu_ondemand_desired_value` in [`pipelines/bootstrap/aws_service_quotas/terragrunt.stack.hcl`](https://github.com/ConsciousML/eks-forge-catalog/blob/main/pipelines/bootstrap/aws_service_quotas/terragrunt.stack.hcl) of your catalog fork, then submit the request as in [Increase EC2 Capacity](/docs/compute/increase-ec2-capacity/#check-quota-headroom-first). AWS reviews some GPU quota requests manually, which can take a day or more.
+First, raise the quota: change the `8` of `gpu_spot_desired_value` or `gpu_ondemand_desired_value` in [`pipelines/bootstrap/aws_service_quotas/terragrunt.stack.hcl`](https://github.com/ConsciousML/eks-forge-catalog/blob/main/pipelines/bootstrap/aws_service_quotas/terragrunt.stack.hcl) of your catalog fork. Then run the [AWS Service Quotas Bootstrap](/docs/quickstart/bootstrap/aws_service_quotas/) after `source .env`, with `FEATURE_GPU_ENABLED=true` in your `.env` file: without it, the bootstrap requests no GPU quota. AWS reviews some GPU quota requests manually, which can take a day or more.
 
 Once AWS approves it, raise the matching limit in the `stack "gpu"` block of the stack file of your [environment](/docs/iac/#environments):
 ```hcl
 stack "gpu" {
   values = {
-    node_pool_spot_limits_cpu      = "16" # raise this
-    node_pool_on_demand_limits_cpu = "16" # raise this
+    node_pool_spot_limits_cpu      = "8" # raise this
+    node_pool_on_demand_limits_cpu = "8" # raise this
   }
 }
 ```
