@@ -83,6 +83,11 @@ All three run the same checks, through the same `assertStack` function. A check 
 
 `TestStackExists` exists for writing checks. A new check rarely passes on the first attempt, and against a deployed `staging` each attempt takes minutes, not the hour of a full run. It has no use in CI, where no cluster is left between runs, so it skips itself there. It checks `staging` unless the `TERRATEST_TARGET_ENVIRONMENT` environment variable names another environment, such as `prod`.
 
+## Optional Feature Checks
+The checks of an [optional feature](/docs/optional-features/) run only when its `FEATURE_<NAME>_ENABLED` toggle is `true` in the test's environment. Otherwise, they log that the feature is disabled and pass. CI and CD export the toggles that the [Feature Toggles Bootstrap](/docs/optional-features/feature-toggles-bootstrap/) stored, so the tests check the same features that the apply deployed.
+
+A fork that never turns a feature on doesn't fail on checks for something it didn't deploy. The trade-off is that a skipped check proves nothing: if CI's toggles drift from your `.env` file, a feature you run in `prod` goes untested (see [CI Deploys What You Enabled](/docs/optional-features/how-optional-features-work/#ci-deploys-what-you-enabled)).
+
 ## Why a Failed Prod Test Doesn't Roll Back
 The change was already gated by CI: its pull request passed the tests on `staging` before it merged. So the `prod` test isn't a second gate. It's an alert: a failing check fails the CD run to tell you something went wrong on `prod`.
 

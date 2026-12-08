@@ -88,6 +88,7 @@ For how these tools fit together in the cluster, see [Infrastructure Architectur
 - IaC modules using [OpenTofu](https://opentofu.org/docs/intro/) (open-source fork of [Terraform](https://developer.hashicorp.com/terraform))
 - multi-environment IaC pipelines (`dev`, `staging` and `prod`) orchestrated by [Terragrunt](https://docs.terragrunt.com/getting-started/overview/)
 - [Github Actions](https://github.com/features/actions) for CI/CD
+- [optional features](/docs/optional-features/), like GPU nodes, turned on per fork with one toggle
 - [prek](https://github.com/j178/prek) for pre-commit hook enforcement (Helm lint, manifest validation, Trivy scans)
 
 Additionally, this documentation site is powered by [Docusaurus](https://docusaurus.io/) and deployed with [Read the Docs for open-source projects](https://about.readthedocs.com/).

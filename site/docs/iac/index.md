@@ -17,7 +17,7 @@ EKS Forge provisions infrastructure with [Terraform](https://developer.hashicorp
 
 In other words, a stack orchestrates multiple units, each deploying the resources of their respective TF module. This is what lets the catalog's stacks be reused as-is across `dev`, `staging`, and `prod` in the [live repository](https://github.com/ConsciousML/eks-forge-live): only the `values` fed into each unit change per environment, not the units or stacks themselves.
 
-The catalog keeps each layer in its own directory: [`modules/`](https://github.com/ConsciousML/eks-forge-catalog/tree/main/modules), [`units/`](https://github.com/ConsciousML/eks-forge-catalog/tree/main/units), and [`stacks/`](https://github.com/ConsciousML/eks-forge-catalog/tree/main/stacks). `stacks/` holds generic stacks that the catalog and the live repository both reuse, like the ones the [bootstrap](/docs/quickstart/bootstrap/) relies on. A stack given its `values` and ready to deploy is called a pipeline. The catalog's pipelines live under [`pipelines/`](https://github.com/ConsciousML/eks-forge-catalog/tree/main/pipelines): `pipelines/bootstrap/` for the bootstrap, and `pipelines/dev/` for the `dev` environment.
+The catalog keeps each layer in its own directory: [`modules/`](https://github.com/ConsciousML/eks-forge-catalog/tree/main/modules), [`units/`](https://github.com/ConsciousML/eks-forge-catalog/tree/main/units), and [`stacks/`](https://github.com/ConsciousML/eks-forge-catalog/tree/main/stacks). `stacks/` holds generic stacks that the catalog and the live repository both reuse, like the ones the [bootstrap](/docs/quickstart/bootstrap/) relies on, and the stacks of the [optional features](/docs/optional-features/), like `stacks/gpu`. A stack given its `values` and ready to deploy is called a pipeline. The catalog's pipelines live under [`pipelines/`](https://github.com/ConsciousML/eks-forge-catalog/tree/main/pipelines): `pipelines/bootstrap/` for the bootstrap, and `pipelines/dev/` for the `dev` environment.
 
 ## Terragrunt
 
@@ -221,12 +221,12 @@ After changing a module, unit, or stack, push the change to `git` and re-run `te
 :::
 
 :::warning[Clean the stack]
-If you remove a unit or modify a dependency between units, run `terragrunt stack clean` before regenerating. `terragrunt stack generate` doesn't remove stale files on its own, so the removed unit's old directory stays in `.terragrunt-stack` and `run --all` still picks it up.
+If you remove a unit, modify a dependency between units, or change a [feature toggle](/docs/optional-features/how-optional-features-work/#one-toggle-per-feature), run `terragrunt stack clean` before regenerating. `terragrunt stack generate` doesn't remove stale files on its own, so the removed unit's old directory stays in `.terragrunt-stack` and `run --all` still picks it up.
 :::
 
 ## Environments
 
-The same stack runs in `dev`, `staging`, and `prod`, with almost the same units: only the `values` fed into them differ. Promoting a change from `dev` means running the same units in `staging` and `prod`, just parameterised differently, so what was validated in `dev` is what actually ships.
+The same stack runs in `dev`, `staging`, and `prod`, with almost the same units: only the `values` fed into them differ. Promoting a change from `dev` means running the same units in `staging` and `prod`, just parameterised differently, so what was validated in `dev` is what actually ships. The [optional features](/docs/optional-features/) are the exception: each fork turns them on, and they then run in every environment of that fork (see [How Optional Features Work](/docs/optional-features/how-optional-features-work/)).
 
 ```mermaid
 ---

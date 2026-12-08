@@ -6,7 +6,7 @@ description: Index of the bootstrap pipeline reference pages.
 ---
 
 import DocCards from '@site/src/components/DocCards';
-import {DollarSign, TrendingUp, GitBranch, KeyRound, Lock, Gauge, Globe, MessageSquare, Network, ShieldCheck, Siren, Vault} from 'lucide-react';
+import {DollarSign, TrendingUp, GitBranch, KeyRound, Lock, Gauge, Globe, MessageSquare, Network, ShieldCheck, Siren, ToggleRight, Vault} from 'lucide-react';
 
 # Bootstrap Pipelines Reference
 
@@ -90,5 +90,11 @@ Inputs and outputs of each [bootstrap pipeline](/docs/quickstart/bootstrap/):
     title: 'Terraform State Encryption',
     description: 'KMS key encrypting the OpenTofu state and plan files of every catalog unit',
     link: '/docs/reference/bootstrap/terraform_state_encryption',
+  },
+  {
+    icon: <ToggleRight size={36} color="var(--ifm-color-primary-dark)" />,
+    title: 'Feature Toggles',
+    description: 'Enabled optional feature toggles stored as GitHub Actions variables',
+    link: '/docs/reference/bootstrap/feature_toggles',
   },
 ]} />
