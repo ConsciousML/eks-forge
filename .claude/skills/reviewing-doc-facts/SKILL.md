@@ -7,7 +7,7 @@ description: First stage of a doc pull request review, read-only. Checks that on
 
 Check that one eks-forge pull request (PR) and the submodule PRs it bumps are correct and complete:
 the workflow, the PR bodies, the claims, and the coverage. Report findings, and change nothing: no
-edits, commits, pushes, comments, reviews, or merges. `reviewing-doc-flow` checks whether a reader
+edits, commits, pushes, comments, reviews, or merges. `reviewing-doc-page` checks whether a reader
 can use each page.
 
 Run git in a submodule from its directory (`cd site/docs/_external/<repo> && git ...`), and `gh`
