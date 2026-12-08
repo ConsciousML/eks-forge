@@ -1,5 +1,5 @@
 ---
-sidebar_position: 4
+sidebar_position: 5
 title: Right-Size a Workload
 diataxis-tag: how-to
 description: Set a container's CPU and memory requests and limits from its Goldilocks recommendation.
@@ -18,7 +18,7 @@ If you've never opened the Goldilocks dashboard, follow [Read a Resource Recomme
 
 The recommendation is computed from the CPU and memory the workload used in the past. If the workload has been serving its usual traffic for several days, continue at [Read the Recommendation](#read-the-recommendation).
 
-If you just deployed it, or it hasn't seen real traffic yet, wait until it has run through both its peak and its off-peak usage. A recommendation read before that is too low.
+If you just deployed it, or it hasn't seen real traffic yet, wait until it has run through both its peak and its off-peak usage. A recommendation read before that is too low. To get there faster, send it a steady load with k6, as in [Right-Size Under Load](/docs/applications/load-testing/load-test-an-application/#right-size-under-load).
 
 ## Read the Recommendation
 
@@ -145,5 +145,7 @@ In Grafana, open the **Kubernetes / Compute Resources / Namespace (Pods)** dashb
 If a container restarts with the `OOMKilled` reason, its memory limit is too low: raise the memory request and limit together.
 
 Finally, open the workload in Goldilocks again. Its recommendation should now be close to the requests you set. If it isn't, repeat from [Read the Recommendation](#read-the-recommendation).
+
+If the workload autoscales, its new requests changed how much load one pod handles, so measure its capacity again, by following [Find One Pod's Capacity](/docs/applications/load-testing/load-test-an-application/#find-one-pods-capacity).
 
 To change how the recommendation is computed, see the [`vpa` Helm Chart](/docs/reference/helm_charts/right-sizing/vpa/) reference.

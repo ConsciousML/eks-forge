@@ -1,14 +1,18 @@
 ---
 name: reviewing-doc-facts
-description: First stage of a doc pull request review, read-only. Checks that one eks-forge doc pull request and the submodule pull requests it bumps are correct and complete. Use when asked to check the workflow, the PR body, the claims, or the coverage of a docs pull request.
+description: First stage of a doc pull request review, read-only. Checks that one eks-forge doc pull request and the submodule pull requests it bumps are correct and complete, or that the claims of one doc page match their sources. Use when asked to check the workflow, the PR body, the claims, or the coverage of a docs pull request, or the facts of a doc page.
 ---
 
 # Reviewing the Facts of a Doc Pull Request
 
 Check that one eks-forge pull request (PR) and the submodule PRs it bumps are correct and complete:
 the workflow, the PR bodies, the claims, and the coverage. Report findings, and change nothing: no
-edits, commits, pushes, comments, reviews, or merges. `reviewing-doc-flow` checks whether a reader
+edits, commits, pushes, comments, reviews, or merges. `reviewing-doc-page` checks whether a reader
 can use each page.
+
+When the caller gives one doc page instead of a PR, run only step 4, on every claim of that page
+as it stands in the working tree, against the sources on `main`, and report the findings in the format of step 6. The other
+steps check a PR's workflow, body, and coverage, which a page doesn't have.
 
 Run git in a submodule from its directory (`cd site/docs/_external/<repo> && git ...`), and `gh`
 from the target repo's directory, as `github-workflow` says.
