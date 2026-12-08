@@ -1,6 +1,6 @@
 ---
 name: reviewing-doc-flow
-description: Second stage of a doc pull request review, read-only. Reads each page one eks-forge doc pull request and its submodule pull requests change, in full, and checks a reader can use it, by its Diataxis type. Use when asked to check the flow, style, or structure of the pages in a docs pull request.
+description: Second stage of a doc pull request review, read-only. Reads each page one eks-forge doc pull request and its submodule pull requests change, or one given doc page, in full, and checks a reader can use it, by its Diataxis type. Use when asked to check the flow, phrasing, style, or structure of a doc page or of the pages in a docs pull request.
 ---
 
 # Reviewing the Flow of a Doc Pull Request
@@ -12,6 +12,14 @@ the change is correct and complete.
 
 Load `writing-doc-with-diataxis`, `aligning-doc-prose`, `cross-repo-aggregated-docs`, and
 `documentation-map`.
+
+## Page Mode
+
+When the caller gives one page (a file path or a site route) instead of a pull request, review that
+page only, as it stands in the working tree. Skip steps 1 and 2. Find the page's row in
+`documentation-map.csv` by its route or `source`, and read both the wrapper and its `_external`
+source in full. Then run steps 3 to 6 on it. In step 5, check every link and the front matter, not
+only the changed ones, and in step 6 list the page as the page read.
 
 ## 1. Gather
 
