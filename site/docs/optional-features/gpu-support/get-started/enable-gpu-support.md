@@ -1,0 +1,110 @@
+---
+sidebar_position: 1
+title: Enable GPU Support
+diataxis-tag: tutorial
+hands-on-time: 15
+description: Turn the gpu feature on in dev, request its GPU quotas, deploy it, and check its NodePools and DaemonSets.
+---
+
+# Enable GPU Support
+
+Now that you've completed the [Quickstart](/docs/quickstart/), you'll turn the `gpu` [optional feature](/docs/optional-features/) on in your `dev` cluster: you'll request the GPU quotas of your AWS account, deploy the feature from your catalog fork, and check the pieces it adds to the cluster.
+
+Before starting, make sure your `dev` cluster is still running. If it isn't, deploy it by following the [Quickstart](/docs/quickstart/).
+
+## Turn the Feature On
+Add [`FEATURE_GPU_ENABLED`](/docs/reference/environment_variable/#feature_gpu_enabled) to the `.env` file of your catalog fork:
+```bash
+export FEATURE_GPU_ENABLED=true
+```
+
+## Request the GPU Quotas
+GPU instances launch under their own EC2 vCPU quotas, G and VT Spot and G and VT On-Demand, which are 0 on a new account. First, check their current values:
+```bash
+aws service-quotas get-service-quota --service-code ec2 --quota-code L-3819A6DF --query Quota.Value --output text # G and VT Spot
+aws service-quotas get-service-quota --service-code ec2 --quota-code L-DB2E81BA --query Quota.Value --output text # G and VT On-Demand
+```
+
+If both print at least `8.0`, skip to [Turn the Feature On in CI](#turn-the-feature-on-in-ci).
+
+Otherwise, run the AWS Service Quotas bootstrap again from the root of your catalog fork, as in the [AWS Service Quotas Bootstrap](/docs/quickstart/bootstrap/aws_service_quotas/):
+```bash
+source .env
+cd pipelines/bootstrap/aws_service_quotas
+terragrunt stack clean
+terragrunt stack generate
+terragrunt run --all apply --backend-bootstrap --non-interactive --no-stack-generate
+```
+
+Notice it now requests 8 vCPUs for each GPU quota. It does so only when `FEATURE_GPU_ENABLED` is `true` in your shell, which is why the commands start with `source .env`.
+
+Then, run the two checks again. Once AWS approves the requests, you should see `8.0` for both.
+
+:::warning
+AWS often reviews GPU quota requests manually, which can take a day or more. Until it approves them, a GPU pod stays `Pending`, and Karpenter logs `MaxSpotInstanceCountExceeded`. Stop here, track the requests in the [Service Quotas request history console](https://console.aws.amazon.com/servicequotas/home/requests), and come back once both are approved.
+:::
+
+## Turn the Feature On in CI
+Your `.env` file only exists on your machine, so the CI of your catalog fork doesn't see the toggle yet. Follow the [Feature Toggles Bootstrap](/docs/optional-features/feature-toggles-bootstrap/) to copy it to a GitHub Actions variable.
+
+When it's done, `gh variable list` should show `FEATURE_GPU_ENABLED`.
+
+## Deploy the Feature
+Apply the `dev` stack again from the root of your catalog fork, as in the [Run the Terragrunt Stack](/docs/quickstart/deployment/#run-the-terragrunt-stack) step of the dev deployment:
+```bash
+source .env
+cd pipelines/dev/eks/stack
+terragrunt stack clean
+terragrunt stack generate
+terragrunt run --all apply --backend-bootstrap --non-interactive --no-stack-generate
+```
+
+It returns only once ArgoCD has deployed the feature's applications.
+
+## Check the Feature
+First, list the ArgoCD applications of the feature:
+```bash
+kubectl get app -n argocd | grep gpu
+```
+
+You should see an output similar to:
+```text
+app-of-apps-gpu            Synced        Healthy
+gpu-dcgm-exporter          Synced        Healthy
+gpu-namespaces             Synced        Healthy
+gpu-nvidia-device-plugin   Synced        Healthy
+gpu-smoke-test             Synced        Healthy
+```
+
+Notice `app-of-apps-gpu`, the feature's root application, and the applications it deploys, all `Synced` and `Healthy`.
+
+Next, list the Karpenter NodePools:
+```bash
+kubectl get nodepools | grep gpu
+```
+
+You should see the two GPU NodePools, `gpu-spot-node-pool` and `gpu-on-demand-node-pool`, next to the core ones.
+
+Then, list the DaemonSets of the `gpu` namespace:
+```bash
+kubectl get daemonsets -n gpu
+```
+
+You should see the NVIDIA device plugin and the DCGM exporter, both with `0` pods desired:
+```text
+NAME                       DESIRED   CURRENT   READY   UP-TO-DATE   AVAILABLE   ...
+gpu-dcgm-exporter          0         0         0       0            0           ...
+gpu-nvidia-device-plugin   0         0         0       0            0           ...
+```
+
+They only run on GPU nodes, and there are none yet. Check it:
+```bash
+kubectl get nodes -l karpenter.k8s.aws/instance-gpu-manufacturer=nvidia
+```
+
+You should see `No resources found`. Karpenter launches a GPU node only when a pod asks for a GPU, so you pay for no GPU instance until then.
+
+## What's Next
+Next, see [Run Your First GPU Workload](/docs/optional-features/gpu-support/get-started/run-your-first-gpu-workload/) to make Karpenter launch a GPU node and run a CUDA sample on it.
+
+To learn how the feature schedules GPU pods, see [How GPU Support Works](/docs/optional-features/gpu-support/how-gpu-support-works/).
