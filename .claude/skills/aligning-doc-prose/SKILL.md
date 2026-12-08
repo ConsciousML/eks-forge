@@ -1,6 +1,6 @@
 ---
 name: aligning-doc-prose
-description: Required pass that aligns the prose of an EKS Forge doc page with the reference pages of its Diataxis type. Use after writing or editing any doc page, before any build or commit, even when the page was written in the references' style.
+description: Use after every edit to a doc page (any .md or .mdx under site/docs/, including _external sources), even a one-line rewording, before committing it.
 ---
 
 # Aligning Doc Prose
