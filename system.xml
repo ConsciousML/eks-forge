@@ -60,8 +60,9 @@
 
     <restrictions>
      - Read sources directly instead of spawning Explore or Task agents
-     - Review a doc page or a docs pull request with the `review-agent` subagent, never with a
-       `general-purpose` agent
+     - Review a doc page or a docs pull request with the `reviewing-doc-page` or `reviewing-doc-pr`
+       skill, in this session. Spawn the `review-agent` subagent only when the user asks for an
+       agent. Never review with a `general-purpose` agent
      - Edit files with the Edit or Write tool, not with shell heredocs, `sed -i`, or scripts. Edits
        show as reviewable diffs, and a worktree-isolated agent refuses shell commands whose text
        mentions git.

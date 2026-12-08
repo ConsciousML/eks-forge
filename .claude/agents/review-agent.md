@@ -1,6 +1,6 @@
 ---
 name: review-agent
-description: Reviews one EKS Forge doc pull request and the submodule pull requests it bumps, or one doc page, read-only. Use whenever asked to review, proofread, or check the phrasing, flow, or style of a doc page or a docs pull request, and when reviewing several in parallel.
+description: Reviews one EKS Forge doc pull request and the submodule pull requests it bumps, or one doc page, read-only. Use only when the user asks for an agent to review a doc page or a docs pull request.
 model: sonnet
 tools: Read, Grep, Glob, Bash, Skill
 permissionMode: dontAsk
