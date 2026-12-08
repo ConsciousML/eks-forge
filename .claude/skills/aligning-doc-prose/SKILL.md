@@ -1,6 +1,6 @@
 ---
 name: aligning-doc-prose
-description: Use after every edit to a doc page (any .md or .mdx under site/docs/, including _external sources), even a one-line rewording, before committing it.
+description: Use whenever asked to rework, rephrase, reword, or fix the phrasing of a doc page or any passage of one (any .md or .mdx under site/docs/, including _external sources), even a single sentence.
 ---
 
 # Aligning Doc Prose
