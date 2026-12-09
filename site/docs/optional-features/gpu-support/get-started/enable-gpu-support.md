@@ -27,7 +27,7 @@ aws service-quotas get-service-quota --service-code ec2 --quota-code L-DB2E81BA 
 
 If both print at least `8.0`, skip to [Turn the Feature On in CI](#turn-the-feature-on-in-ci).
 
-Otherwise, run the AWS Service Quotas bootstrap again from the root of your catalog fork, as in the [AWS Service Quotas Bootstrap](/docs/quickstart/bootstrap/aws_service_quotas/):
+Otherwise, run the [AWS Service Quotas](/docs/quickstart/bootstrap/aws_service_quotas/) bootstrap again from the root of your catalog fork:
 ```bash
 source .env
 cd pipelines/bootstrap/aws_service_quotas
@@ -36,7 +36,7 @@ terragrunt stack generate
 terragrunt run --all apply --backend-bootstrap --non-interactive --no-stack-generate
 ```
 
-Notice it now requests 8 vCPUs for each GPU quota. It does so only when `FEATURE_GPU_ENABLED` is `true` in your shell, which is why the commands start with `source .env`.
+Notice two new units in its output, `ec2_gpu_spot_quota` and `ec2_gpu_ondemand_quota`, each with `desired_value = 8`: they request 8 vCPUs for each GPU quota. The bootstrap adds them only when `FEATURE_GPU_ENABLED` is `true` in your shell, which is why the commands start with `source .env`.
 
 Then, run the two checks again. Once AWS approves the requests, you should see `8.0` for both.
 
@@ -83,7 +83,13 @@ Next, list the Karpenter NodePools:
 kubectl get nodepools | grep gpu
 ```
 
-You should see the two GPU NodePools, `gpu-spot-node-pool` and `gpu-on-demand-node-pool`.
+You should see an output similar to:
+```text
+gpu-on-demand-node-pool   gpu-ec2-node-class   0       True    2m
+gpu-spot-node-pool        gpu-ec2-node-class   0       True    2m
+```
+
+Notice the two GPU NodePools, `gpu-spot-node-pool` and `gpu-on-demand-node-pool`, both ready (`True`) with `0` nodes.
 
 Then, list the DaemonSets of the `gpu` namespace:
 ```bash
