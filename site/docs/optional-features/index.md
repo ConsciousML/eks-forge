@@ -18,10 +18,10 @@ So core stays the same for everyone, and each feature is added only where it's w
 
 | Feature | What it deploys | Toggle |
 |---|---|---|
-| `gpu` | Karpenter GPU nodes, spot and on-demand, with the NVIDIA device plugin and the DCGM exporter (see [`units/features/gpu/`](https://github.com/ConsciousML/eks-forge-catalog/tree/main/units/features/gpu)) | [`FEATURE_GPU_ENABLED`](/docs/reference/environment_variable/#feature_gpu_enabled) |
+| `gpu` | Karpenter GPU nodes, spot and on-demand, with the NVIDIA device plugin and the DCGM exporter (see [How GPU Support Works](/docs/optional-features/gpu-support/how-gpu-support-works/)) | [`FEATURE_GPU_ENABLED`](/docs/reference/environment_variable/#feature_gpu_enabled) |
 
 ## Turning a Feature On and Off
-To turn a feature on, you set its toggle to `true` in your `.env` file and deploy it. Then you run the [Feature Toggles Bootstrap](/docs/optional-features/feature-toggles-bootstrap/), so CI and CD deploy it too. Some features need more steps, like a quota request for `gpu`, described in the [`FEATURE_GPU_ENABLED`](/docs/reference/environment_variable/#feature_gpu_enabled) reference.
+To turn a feature on, you set its toggle to `true` in your `.env` file and deploy it. Then you run the [Feature Toggles Bootstrap](/docs/optional-features/feature-toggles-bootstrap/), so CI and CD deploy it too. Some features need more steps, like a quota request for `gpu`, walked through in [Enable GPU Support](/docs/optional-features/gpu-support/get-started/enable-gpu-support/).
 
 To turn it off, you destroy the feature while its toggle is still set, then unset the toggle and rerun the bootstrap, as in [Disable an Optional Feature](/docs/optional-features/disable-an-optional-feature/).
 
