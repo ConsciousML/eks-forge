@@ -97,31 +97,7 @@ kubectl get node <node> -L karpenter.k8s.aws/instance-gpu-manufacturer,karpenter
 
 You should see `nvidia` in the `INSTANCE-GPU-MANUFACTURER` column, and `spot` or `on-demand` in the `CAPACITY-TYPE` column.
 
-If the pod stays `Pending`, read why in its events and in Karpenter's logs:
-```bash
-kubectl describe pod <pod> -n <namespace>
-kubectl logs -n kube-system deployment/karpenter | grep -i gpu
-```
-
-The usual causes:
-- The pod's toleration, nodeSelector, or GPU memory floor match no GPU NodePool or instance.
-- The pod's CPU and memory requests, with its floor, fit no instance under the pool's CPU limit.
-- The pool is at its CPU limit, held by other GPU pods.
-- The pool's quota isn't approved: Karpenter logs `MaxSpotInstanceCountExceeded` (spot) or `VcpuLimitExceeded` (on-demand).
-
-To check that the GPU nodes work at all, run the `gpu-smoke-test`:
-```bash
-kubectl create job --from=cronjob/gpu-smoke-test gpu-smoke-test-manual -n gpu
-kubectl wait --for=condition=complete job/gpu-smoke-test-manual -n gpu --timeout=15m
-kubectl logs job/gpu-smoke-test-manual -n gpu
-```
-
-If the logs show `Test PASSED`, the smallest GPU node of a pool launches and works, so the cause is in your pod's spec or the pool's capacity. If the wait times out or the logs don't show `Test PASSED`, the GPU nodes themselves don't launch or don't work: check the quotas and Karpenter's logs above. For more about the test, see the [`gpu` Smoke Test Manifests](/docs/reference/manifests/features/gpu/smoke-test/) reference.
-
-Then, delete the Job, so you can run the test again under the same name:
-```bash
-kubectl delete job gpu-smoke-test-manual -n gpu
-```
+If the pod stays `Pending`, see [Troubleshoot a Pending Pod](#troubleshoot-a-pending-pod).
 
 ## Size the GPU Memory
 
@@ -168,3 +144,31 @@ To raise them:
 5. Deploy the change in the desired [environment](/docs/iac/#environments):
    - `dev`: see [Run the Terragrunt Stack](/docs/quickstart/deployment/#run-the-terragrunt-stack).
    - `staging` and `prod`: see [Edit the Stack Values](/docs/iac/edit-live-configuration/#edit-the-stack-values).
+
+## Troubleshoot a Pending Pod
+
+If the pod stays `Pending`, read why in its events and in Karpenter's logs:
+```bash
+kubectl describe pod <pod> -n <namespace>
+kubectl logs -n kube-system deployment/karpenter | grep -i gpu
+```
+
+The usual causes:
+- The pod's toleration, nodeSelector, or GPU memory floor match no GPU NodePool or instance.
+- The pod's CPU and memory requests, with its floor, fit no instance under the pool's CPU limit.
+- The pool is at its CPU limit, held by other GPU pods.
+- The pool's quota isn't approved: Karpenter logs `MaxSpotInstanceCountExceeded` (spot) or `VcpuLimitExceeded` (on-demand).
+
+To check that the GPU nodes work at all, run the `gpu-smoke-test`:
+```bash
+kubectl create job --from=cronjob/gpu-smoke-test gpu-smoke-test-manual -n gpu
+kubectl wait --for=condition=complete job/gpu-smoke-test-manual -n gpu --timeout=15m
+kubectl logs job/gpu-smoke-test-manual -n gpu
+```
+
+If the logs show `Test PASSED`, the smallest GPU node of a pool launches and works, so the cause is in your pod's spec or the pool's capacity. If the wait times out or the logs don't show `Test PASSED`, the GPU nodes themselves don't launch or don't work: check the quotas and Karpenter's logs above. For more about the test, see the [`gpu` Smoke Test Manifests](/docs/reference/manifests/features/gpu/smoke-test/) reference.
+
+Then, delete the Job, so you can run the test again under the same name:
+```bash
+kubectl delete job gpu-smoke-test-manual -n gpu
+```
