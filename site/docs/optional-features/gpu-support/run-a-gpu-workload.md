@@ -104,7 +104,7 @@ If the pod stays `Pending`, see [Troubleshoot a Pending Pod](#troubleshoot-a-pen
 Once your workload runs, find the floor it needs by repeating these steps:
 1. Estimate the GPU memory the workload needs, such as the size of the model's weights plus room for its inputs.
 2. Set the `instance-gpu-memory` floor to that estimate, as in [Set a Minimum GPU Memory](#set-a-minimum-gpu-memory).
-3. Deploy the workload, as in [Deploy the Workload](#deploy-the-workload), and run it under its usual load. In Grafana, open the **NVIDIA DCGM Exporter Dashboard** of the **GPU** folder, as in [Open a Dashboard](/docs/monitoring/get-started/metrics/#open-a-dashboard), and read the **GPU Framebuffer Mem Used** panel.
+3. Deploy the workload, as in [Deploy the Workload](#deploy-the-workload), and run it under its usual load. Connect to Tailscale, log in to Grafana, and open the **NVIDIA DCGM Exporter Dashboard** of the **GPU** folder, as in [Explore Your Metrics](/docs/monitoring/get-started/metrics/). Then, read the **GPU Framebuffer Mem Used** panel.
 4. If the memory used is close to the GPU's memory, raise the floor. If it's far below, lower it to get a cheaper instance.
 
 :::warning
@@ -124,11 +124,11 @@ Each GPU NodePool's CPU limit matches its account quota:
 | `gpu-spot-node-pool` | `node_pool_spot_limits_cpu` | G and VT Spot (`L-3819A6DF`) |
 | `gpu-on-demand-node-pool` | `node_pool_on_demand_limits_cpu` | G and VT On-Demand (`L-DB2E81BA`) |
 
-Raise a pool's limit and its quota together, and size the quota for every environment on the account, for the reasons given in [Quotas Cap Each Pool](/docs/optional-features/gpu-support/how-gpu-support-works/#quotas-cap-each-pool). Each quota must cover the sum of the matching limits of every environment that runs GPU nodes at the same time. For example, `staging` and `prod` on one account, each with a spot limit of `16`, need a G and VT Spot quota of `32`.
+Raise a pool's limit and its quota together, for the reasons given in [Quotas Cap Each Pool](/docs/optional-features/gpu-support/how-gpu-support-works/#quotas-cap-each-pool). The quotas are account-wide, as described in the [AWS EC2 Quotas](/docs/reference/bootstrap/aws_ec2_quotas/) reference, so each quota must cover the sum of the matching limits of every environment that runs GPU nodes at the same time. For example, `staging` and `prod` on one account, each with a spot limit of `16`, need a G and VT Spot quota of `32`.
 
 To raise them:
-1. Raise `gpu_spot_desired_value` or `gpu_ondemand_desired_value`, as in [Sizing the Request](/docs/reference/bootstrap/aws_ec2_quotas/#sizing-the-request). Then run the [AWS Service Quotas](/docs/quickstart/bootstrap/aws_service_quotas/) bootstrap with `FEATURE_GPU_ENABLED=true` in your `.env` file, and wait for AWS to approve the request.
-2. Raise the matching limit in the `stack "gpu"` block of your environment's stack file: [`pipelines/dev/eks/stack/terragrunt.stack.hcl`](https://github.com/ConsciousML/eks-forge-catalog/blob/main/pipelines/dev/eks/stack/terragrunt.stack.hcl) in your catalog fork for `dev`, or [`live/staging/eks/stack/terragrunt.stack.hcl`](https://github.com/ConsciousML/eks-forge-live/blob/main/live/staging/eks/stack/terragrunt.stack.hcl) and [`live/prod/eks/stack/terragrunt.stack.hcl`](https://github.com/ConsciousML/eks-forge-live/blob/main/live/prod/eks/stack/terragrunt.stack.hcl) in your live fork:
+1. Raise `gpu_spot_desired_value` or `gpu_ondemand_desired_value` (the `8` of its ternary), as in [Sizing the Request](/docs/reference/bootstrap/aws_ec2_quotas/#sizing-the-request). Then run the [AWS Service Quotas](/docs/quickstart/bootstrap/aws_service_quotas/) bootstrap with `FEATURE_GPU_ENABLED=true` in your `.env` file, and wait for AWS to approve the request.
+2. Raise the matching limit in the `stack "gpu"` block of your environment's stack file: [`pipelines/dev/eks/stack/terragrunt.stack.hcl`](https://github.com/ConsciousML/eks-forge-catalog/blob/main/pipelines/dev/eks/stack/terragrunt.stack.hcl) in your catalog fork for `dev`, or [`live/staging/eks/stack/terragrunt.stack.hcl`](https://github.com/ConsciousML/eks-forge-live/blob/main/live/staging/eks/stack/terragrunt.stack.hcl) and [`live/prod/eks/stack/terragrunt.stack.hcl`](https://github.com/ConsciousML/eks-forge-live/blob/main/live/prod/eks/stack/terragrunt.stack.hcl) in your live fork, on a live branch, as in [Create a Live Branch](/docs/deployment/release-a-change-to-production/#create-a-live-branch):
    ```hcl
    stack "gpu" {
      values = {
@@ -152,8 +152,8 @@ kubectl logs -n kube-system deployment/karpenter | grep -i gpu
 The usual causes:
 - The pod's toleration, nodeSelector, or GPU memory floor match no GPU NodePool or instance.
 - The pod's CPU and memory requests, with its floor, fit no instance under the pool's CPU limit.
-- The pool is at its CPU limit, held by other GPU pods.
-- The pool's quota isn't approved: Karpenter logs `MaxSpotInstanceCountExceeded` (spot) or `VcpuLimitExceeded` (on-demand).
+- The pool is at its CPU limit, held by other GPU pods. To raise it, see [Raise the GPU Capacity](#raise-the-gpu-capacity).
+- The pool's quota isn't approved: Karpenter logs `MaxSpotInstanceCountExceeded` (spot) or `VcpuLimitExceeded` (on-demand). To request it, see [Raise the GPU Capacity](#raise-the-gpu-capacity).
 
 To check that the GPU nodes work at all, run the `gpu-smoke-test`:
 ```bash
@@ -162,7 +162,15 @@ kubectl wait --for=condition=complete job/gpu-smoke-test-manual -n gpu --timeout
 kubectl logs job/gpu-smoke-test-manual -n gpu
 ```
 
-If the logs show `Test PASSED`, the smallest GPU node of a pool launches and works, so the cause is in your pod's spec or the pool's capacity. If the wait times out or the logs don't show `Test PASSED`, the GPU nodes themselves don't launch or don't work: check the quotas and Karpenter's logs above. For more about the test, see the [`gpu` Smoke Test Manifests](/docs/reference/manifests/features/gpu/smoke-test/) reference.
+If the logs show `Test PASSED`, the smallest GPU node of a pool launches and works, so the cause is in your pod's spec or the pool's capacity. If the wait times out or the logs don't show `Test PASSED`, the GPU nodes themselves don't launch or don't work. For more about the test, see the [`gpu` Smoke Test Manifests](/docs/reference/manifests/features/gpu/smoke-test/) reference.
+
+If the test fails, check the values of the two GPU quotas:
+```bash
+aws service-quotas get-service-quota --service-code ec2 --quota-code L-3819A6DF --query Quota.Value --output text # G and VT Spot
+aws service-quotas get-service-quota --service-code ec2 --quota-code L-DB2E81BA --query Quota.Value --output text # G and VT On-Demand
+```
+
+Each should be at least the CPU limit of its pool, `8` by default. If one is lower, see [Raise the GPU Capacity](#raise-the-gpu-capacity). Otherwise, read Karpenter's logs, as above.
 
 Then, delete the Job, so you can run the test again under the same name:
 ```bash
