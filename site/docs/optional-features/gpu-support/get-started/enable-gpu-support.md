@@ -19,7 +19,7 @@ export FEATURE_GPU_ENABLED=true
 ```
 
 ## Request the GPU Quotas
-GPU instances launch under two EC2 vCPU quotas of their own, G and VT Spot and G and VT On-Demand, which are 0 on a new account. First, check their current values:
+GPU instances launch under two EC2 vCPU quotas of their own, [G and VT Spot](/docs/reference/bootstrap/aws_ec2_quotas/#inputs) and [G and VT On-Demand](/docs/reference/bootstrap/aws_ec2_quotas/#inputs), which are 0 on a new account. First, check their current values:
 ```bash
 aws service-quotas get-service-quota --service-code ec2 --quota-code L-3819A6DF --query Quota.Value --output text # G and VT Spot
 aws service-quotas get-service-quota --service-code ec2 --quota-code L-DB2E81BA --query Quota.Value --output text # G and VT On-Demand
@@ -36,7 +36,7 @@ terragrunt stack generate
 terragrunt run --all apply --backend-bootstrap --non-interactive --no-stack-generate
 ```
 
-Notice two new units in its output, `ec2_gpu_spot_quota` and `ec2_gpu_ondemand_quota`, each with `desired_value = 8`: they request 8 vCPUs for each GPU quota. The bootstrap adds them only when `FEATURE_GPU_ENABLED` is `true` in your shell, which is why the commands start with `source .env`.
+Notice two new units in its output, `ec2_gpu_spot_quota` and `ec2_gpu_ondemand_quota`, each with `desired_value = 8`: they request 8 vCPUs for each GPU quota. The bootstrap adds them only when `FEATURE_GPU_ENABLED` is `true` in your shell, which is why the commands start with `source .env`. For more information about this bootstrap, read the [AWS EC2 Quotas](/docs/reference/bootstrap/aws_ec2_quotas/) reference.
 
 AWS often reviews GPU quota requests manually, which can take a day or more. Until it approves them, the two checks still print the old values. Track the requests in the [Service Quotas request history console](https://console.aws.amazon.com/servicequotas/home/requests).
 
