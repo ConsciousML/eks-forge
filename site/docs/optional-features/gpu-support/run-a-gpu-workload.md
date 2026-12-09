@@ -57,7 +57,7 @@ spec:
 
 Karpenter then launches the cheapest allowed instance type that matches it and the pod's CPU and memory requests.
 
-The value is in MiB, as AWS reports it, which doesn't always match the GPU's marketing size: an A10G or L4 sold as 24 GB reads `22888`, not `24576`. Pick your floor from the GPU memory of each family the NodePools allow, and check that your CUDA build supports the family's compute capability. Some families also need a higher CPU limit, as described in [Raise the GPU Capacity](#raise-the-gpu-capacity).
+The value is in MiB, as AWS reports it, which doesn't always match the GPU's marketing size: an A10G or L4 sold as 24 GB reads `22888`, not `24576`. Pick your floor from the GPU memory of each family the NodePools allow, and check that your CUDA build supports the family's compute capability. The larger families also need a higher CPU limit (see [Quotas Cap Each Pool](/docs/optional-features/gpu-support/how-gpu-support-works/#quotas-cap-each-pool)), which you set as in [Raise the GPU Capacity](#raise-the-gpu-capacity).
 
 | Family | GPU | `instance-gpu-memory` (MiB) | CUDA compute capability |
 |--------|-----|------------------------------|-------------------------|
@@ -124,15 +124,11 @@ Each GPU NodePool's CPU limit matches its account quota:
 | `gpu-spot-node-pool` | `node_pool_spot_limits_cpu` | G and VT Spot (`L-3819A6DF`) |
 | `gpu-on-demand-node-pool` | `node_pool_on_demand_limits_cpu` | G and VT On-Demand (`L-DB2E81BA`) |
 
-The default limit of 8 vCPUs also caps the instance types. The smallest `gr6` has 16 vCPUs, so it never launches until you raise its pool's limit, and a single `g7` or `g7e` takes the whole limit of its pool.
-
-Raise a pool's limit and its quota together. A limit above the quota lets Karpenter try nodes AWS refuses, and the pods stay `Pending`. The quotas are account-wide: when several environments share an AWS account, each quota must cover the sum of the matching limits of every environment that runs GPU nodes at the same time. For example, `staging` and `prod` on one account, each with a spot limit of `16`, need a G and VT Spot quota of `32`.
+Raise a pool's limit and its quota together, and size the quota for every environment on the account, for the reasons given in [Quotas Cap Each Pool](/docs/optional-features/gpu-support/how-gpu-support-works/#quotas-cap-each-pool). Each quota must cover the sum of the matching limits of every environment that runs GPU nodes at the same time. For example, `staging` and `prod` on one account, each with a spot limit of `16`, need a G and VT Spot quota of `32`.
 
 To raise them:
-1. In [`pipelines/bootstrap/aws_service_quotas/terragrunt.stack.hcl`](https://github.com/ConsciousML/eks-forge-catalog/blob/main/pipelines/bootstrap/aws_service_quotas/terragrunt.stack.hcl) of your catalog fork, change the `8` of `gpu_spot_desired_value` or `gpu_ondemand_desired_value`.
-2. Run the [AWS Service Quotas](/docs/quickstart/bootstrap/aws_service_quotas/) bootstrap, with `FEATURE_GPU_ENABLED=true` in your `.env` file. Without it, the bootstrap requests no GPU quota.
-3. Wait for AWS to approve the request. AWS reviews some GPU quota requests manually, which can take a day or more.
-4. Raise the matching limit in the `stack "gpu"` block of your environment's stack file: [`pipelines/dev/eks/stack/terragrunt.stack.hcl`](https://github.com/ConsciousML/eks-forge-catalog/blob/main/pipelines/dev/eks/stack/terragrunt.stack.hcl) in your catalog fork for `dev`, or [`live/staging/eks/stack/terragrunt.stack.hcl`](https://github.com/ConsciousML/eks-forge-live/blob/main/live/staging/eks/stack/terragrunt.stack.hcl) and [`live/prod/eks/stack/terragrunt.stack.hcl`](https://github.com/ConsciousML/eks-forge-live/blob/main/live/prod/eks/stack/terragrunt.stack.hcl) in your live fork:
+1. Raise `gpu_spot_desired_value` or `gpu_ondemand_desired_value`, as in [Sizing the Request](/docs/reference/bootstrap/aws_ec2_quotas/#sizing-the-request). Then run the [AWS Service Quotas](/docs/quickstart/bootstrap/aws_service_quotas/) bootstrap with `FEATURE_GPU_ENABLED=true` in your `.env` file, and wait for AWS to approve the request.
+2. Raise the matching limit in the `stack "gpu"` block of your environment's stack file: [`pipelines/dev/eks/stack/terragrunt.stack.hcl`](https://github.com/ConsciousML/eks-forge-catalog/blob/main/pipelines/dev/eks/stack/terragrunt.stack.hcl) in your catalog fork for `dev`, or [`live/staging/eks/stack/terragrunt.stack.hcl`](https://github.com/ConsciousML/eks-forge-live/blob/main/live/staging/eks/stack/terragrunt.stack.hcl) and [`live/prod/eks/stack/terragrunt.stack.hcl`](https://github.com/ConsciousML/eks-forge-live/blob/main/live/prod/eks/stack/terragrunt.stack.hcl) in your live fork:
    ```hcl
    stack "gpu" {
      values = {
@@ -141,9 +137,9 @@ To raise them:
      }
    }
    ```
-5. Deploy the change in the desired [environment](/docs/iac/#environments):
+3. Deploy the change in the desired [environment](/docs/iac/#environments):
    - `dev`: see [Run the Terragrunt Stack](/docs/quickstart/deployment/#run-the-terragrunt-stack).
-   - `staging` and `prod`: see [Edit the Stack Values](/docs/iac/edit-live-configuration/#edit-the-stack-values).
+   - `staging` and `prod`: see [Release a Change to Production](/docs/deployment/release-a-change-to-production/).
 
 ## Troubleshoot a Pending Pod
 
