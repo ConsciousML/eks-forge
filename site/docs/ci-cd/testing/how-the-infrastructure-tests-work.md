@@ -86,7 +86,7 @@ All three run the same checks, through the same `assertStack` function. A check 
 ## Optional Feature Checks
 The checks of an [optional feature](/docs/optional-features/) run only when its `FEATURE_<NAME>_ENABLED` toggle is `true` in the test's environment. Otherwise, they log that the feature is disabled and pass. CI and CD export the toggles that the [Feature Toggles Bootstrap](/docs/optional-features/feature-toggles-bootstrap/) stored, so the tests check the same features that the apply deployed.
 
-The `gpu` feature's check creates a Job from the suspended `gpu-smoke-test` CronJob, and fails unless the Job completes (see [Why the Smoke Test Is a Suspended CronJob](/docs/optional-features/gpu-support/how-gpu-support-works/#why-the-smoke-test-is-a-suspended-cronjob)). The run waits for Karpenter to launch a GPU node, so it makes the tests take longer.
+The `gpu` feature's check creates a Job from the suspended `gpu-smoke-test` CronJob, and fails unless the Job completes (see [What the Smoke Test Proves](/docs/optional-features/gpu-support/how-gpu-support-works/#what-the-smoke-test-proves)). The run waits for Karpenter to launch a GPU node, so it makes the tests take longer.
 
 A fork that never turns a feature on doesn't fail on checks for something it didn't deploy. The trade-off is that a skipped check proves nothing: if CI's toggles drift from your `.env` file, a feature you run in `prod` goes untested (see [CI Deploys What You Enabled](/docs/optional-features/how-optional-features-work/#ci-deploys-what-you-enabled)).
 
