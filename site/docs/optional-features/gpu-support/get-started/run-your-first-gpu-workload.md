@@ -60,6 +60,10 @@ The smoke test pod fits both GPU NodePools, but Karpenter tries `gpu-spot-node-p
 
 After a few minutes, a `MODIFIED` line shows the `NODE` column filled in and `READY` set to `True`: the GPU node has joined your cluster.
 
+:::warning
+If the `NODE` column stays empty, check that AWS approved both GPU quotas, as in [Request the GPU Quotas](/docs/optional-features/gpu-support/get-started/enable-gpu-support/#request-the-gpu-quotas). Until it does, your pod stays `Pending`, and Karpenter logs `MaxSpotInstanceCountExceeded` (spot) or `VcpuLimitExceeded` (on-demand).
+:::
+
 Back in the first terminal, notice two more pods appearing next to yours: `gpu-nvidia-device-plugin-<suffix>` and `gpu-dcgm-exporter-<suffix>`. Their DaemonSets, at `0` pods in [Enable GPU Support](/docs/optional-features/gpu-support/get-started/enable-gpu-support/#check-the-feature), now have a GPU node to run on.
 
 ## Wait for the Test to Pass
