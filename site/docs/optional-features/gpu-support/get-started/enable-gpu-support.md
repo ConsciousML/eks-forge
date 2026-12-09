@@ -123,4 +123,6 @@ You should see `No resources found`. Karpenter launches a GPU node only when a p
 ## What's Next
 Next, see [Run Your First GPU Workload](/docs/optional-features/gpu-support/get-started/run-your-first-gpu-workload/) to make Karpenter launch a GPU node and run a CUDA sample on it.
 
+To turn the feature on in `staging` and `prod`, see [Enable or Disable an Optional Feature](/docs/iac/edit-live-configuration/#enable-or-disable-an-optional-feature).
+
 To learn how the feature schedules GPU pods, see [How GPU Support Works](/docs/optional-features/gpu-support/how-gpu-support-works/).
