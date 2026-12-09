@@ -66,7 +66,7 @@ terragrunt stack generate
 terragrunt run --all apply --backend-bootstrap --non-interactive --no-stack-generate
 ```
 
-It returns only once ArgoCD has deployed the feature's applications. Core is already deployed and only gets refreshed, so this is much faster than the first deployment.
+It returns only once ArgoCD has deployed the feature's applications. The [core platform](/docs/optional-features/) is already deployed and only gets refreshed, so this is much faster than the first deployment.
 
 ## Check the Feature
 First, list the ArgoCD applications of the feature:
