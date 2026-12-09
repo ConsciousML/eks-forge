@@ -2,12 +2,12 @@
 sidebar_position: 2
 title: Run a GPU Workload
 diataxis-tag: how-to
-description: Schedule a pod on a spot or on-demand GPU node, set its minimum GPU memory, protect a long job from disruption, and raise the GPU capacity.
+description: Schedule a pod on a spot or on-demand GPU node, set and size its GPU memory, check where it runs, protect a long job from disruption, and raise the GPU capacity.
 ---
 
 # How to Run a GPU Workload
 
-This guide shows you how to run your own workload on a GPU node: schedule its pod, size its GPU memory, keep a long job running, and raise the GPU capacity when you need more. To understand how the GPU nodes work, see [How GPU Support Works](/docs/optional-features/gpu-support/how-gpu-support-works/).
+This guide shows you how to run your own workload on a GPU node: schedule its pod, size its GPU memory, keep a long job running, deploy it and check where it runs, and raise the GPU capacity when you need more. To understand how the GPU nodes work, see [How GPU Support Works](/docs/optional-features/gpu-support/how-gpu-support-works/).
 
 The `gpu` feature must be deployed in your [environment](/docs/iac/#environments), and AWS must have approved its two GPU quotas. If it isn't deployed, follow [Enable GPU Support](/docs/optional-features/gpu-support/get-started/enable-gpu-support/) for `dev`, or [Enable or Disable an Optional Feature](/docs/iac/edit-live-configuration/#enable-or-disable-an-optional-feature) for `staging` and `prod`. Both cover the quota request.
 
@@ -90,7 +90,7 @@ Then, check the node your pod runs on:
 kubectl get pod <pod> -n <namespace> -o wide
 ```
 
-You should see the pod `Running`, with a node name in the `NODE` column. Check that it's a GPU node of the pool you picked:
+You should see the pod `Running`, with a node name in the `NODE` column. Check that it's a GPU node, of the pool you picked, or of either pool without a nodeSelector:
 ```bash
 kubectl get node <node> -L karpenter.k8s.aws/instance-gpu-manufacturer,karpenter.sh/capacity-type
 ```
@@ -116,7 +116,7 @@ kubectl wait --for=condition=complete job/gpu-smoke-test-manual -n gpu --timeout
 kubectl logs job/gpu-smoke-test-manual -n gpu
 ```
 
-If the logs show `Test PASSED`, the smallest GPU node of a pool launches and works, so the cause is in your pod's spec or the pool's capacity. For more about the test, see the [`gpu` Smoke Test Manifests](/docs/reference/manifests/features/gpu/smoke-test/) reference.
+If the logs show `Test PASSED`, the smallest GPU node of a pool launches and works, so the cause is in your pod's spec or the pool's capacity. If the wait times out or the logs don't show `Test PASSED`, the GPU nodes themselves don't launch or don't work: check the quotas and Karpenter's logs above. For more about the test, see the [`gpu` Smoke Test Manifests](/docs/reference/manifests/features/gpu/smoke-test/) reference.
 
 Then, delete the Job, so you can run the test again under the same name:
 ```bash
@@ -167,4 +167,4 @@ To raise them:
    ```
 5. Deploy the change in the desired [environment](/docs/iac/#environments):
    - `dev`: see [Run the Terragrunt Stack](/docs/quickstart/deployment/#run-the-terragrunt-stack).
-   - `staging` and `prod`: see [Edit the Live Configuration](/docs/iac/edit-live-configuration/).
+   - `staging` and `prod`: see [Edit the Stack Values](/docs/iac/edit-live-configuration/#edit-the-stack-values).
